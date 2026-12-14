@@ -885,14 +885,20 @@ async function handleAdminAuthClick() {
     openAuthModal();
     return;
   }
-  if (state.useFirebase) {
-    await state.fbModules.auth.signOut();
-  } else {
+  try {
+    if (state.useFirebase) {
+      await state.fbModules.auth.signOut(state.auth);
+    } else {
+      localStorage.removeItem(DEMO_ADMIN_KEY);
+    }
     state.adminUser = null;
-    localStorage.removeItem(DEMO_ADMIN_KEY);
+    state.customerSelectedHours.clear();
     renderAll();
+    showToast("Keluar dari Mode Admin (kembali ke tampilan pelanggan).");
+  } catch (err) {
+    console.error("Logout error:", err);
+    showToast("Gagal logout: " + (err.message || err));
   }
-  showToast("Keluar dari Mode Admin (kembali ke tampilan pelanggan).");
 }
 
 function handleSearchInput() {
