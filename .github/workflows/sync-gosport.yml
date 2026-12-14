@@ -2,8 +2,8 @@ name: Sync GoSport Upcoming to Firebase
 
 on:
   schedule:
-    # Otomatis sinkron setiap 15 menit agar jadwal Booking Upcoming selalu terbaru di Firebase
-    - cron: "*/15 * * * *"
+    # Otomatis sinkron diff-only setiap 30 menit (sangat hemat kuota gratis Firebase)
+    - cron: "*/30 * * * *"
   workflow_dispatch:
 
 jobs:

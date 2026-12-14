@@ -1,4 +1,4 @@
-import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261214c";
+import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261214f";
 
 const HARI_ID = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 const HARI_SHORT = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
@@ -10,6 +10,7 @@ const BULAN_SHORT = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Se
 
 const DEMO_STORAGE_KEY = "gosport_manual_closures_preview_v1";
 const DEMO_ADMIN_KEY = "gosport_demo_admin_logged_in";
+const LIVE_CACHE_KEY = "gosport_live_schedule_cache_v1";
 
 const state = {
   useFirebase: isFirebaseConfigured(),
@@ -209,85 +210,47 @@ async function initApp() {
   }
 }
 
-function decodeFsVal(v) {
-  if (!v || typeof v !== "object") return null;
-  if ("stringValue" in v) return v.stringValue;
-  if ("integerValue" in v) return Number(v.integerValue);
-  if ("doubleValue" in v) return Number(v.doubleValue);
-  if ("booleanValue" in v) return Boolean(v.booleanValue);
-  if ("nullValue" in v) return null;
-  if ("timestampValue" in v) return v.timestampValue;
-  if ("arrayValue" in v) return (v.arrayValue.values || []).map(decodeFsVal);
-  if ("mapValue" in v) {
-    const out = {};
-    for (const [k, fv] of Object.entries(v.mapValue.fields || {})) out[k] = decodeFsVal(fv);
-    return out;
+function saveLiveCache() {
+  try {
+    localStorage.setItem(
+      LIVE_CACHE_KEY,
+      JSON.stringify({
+        savedAt: Date.now(),
+        syncMeta: state.syncMeta,
+        upcoming: Object.fromEntries(state.upcomingMap.entries()),
+        manual: Object.fromEntries(state.manualMap.entries())
+      })
+    );
+  } catch {}
+}
+
+function restoreLiveCache() {
+  try {
+    const raw = localStorage.getItem(LIVE_CACHE_KEY);
+    if (!raw) return false;
+    const cached = JSON.parse(raw);
+    if (!cached || !cached.upcoming) return false;
+    state.upcomingMap.clear();
+    for (const [k, v] of Object.entries(cached.upcoming)) state.upcomingMap.set(k, v);
+    recomputeMemberPhones();
+    state.manualMap.clear();
+    for (const [k, v] of Object.entries(cached.manual || {})) state.manualMap.set(k, v);
+    if (cached.syncMeta) state.syncMeta = cached.syncMeta;
+    return state.upcomingMap.size > 0 || state.manualMap.size > 0;
+  } catch {
+    return false;
   }
-  return null;
-}
-
-function decodeFsDoc(docObj) {
-  const out = {};
-  for (const [k, fv] of Object.entries(docObj.fields || {})) out[k] = decodeFsVal(fv);
-  const id = (docObj.name || "").split("/").pop();
-  return { id, data: out };
-}
-
-async function fetchFirestoreCollectionRest(colName) {
-  const base = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/${colName}`;
-  const results = [];
-  let pageToken = "";
-  do {
-    const url = `${base}?pageSize=300${pageToken ? "&pageToken=" + encodeURIComponent(pageToken) : ""}`;
-    const resp = await fetch(url, { cache: "no-store" });
-    if (!resp.ok) throw new Error(`Firestore REST ${colName} HTTP ${resp.status}`);
-    const body = await resp.json();
-    for (const d of body.documents || []) results.push(decodeFsDoc(d));
-    pageToken = body.nextPageToken || "";
-  } while (pageToken);
-  return results;
-}
-
-async function loadDataViaFirestoreRest() {
-  const [upDocs, manDocs, metaDocs] = await Promise.all([
-    fetchFirestoreCollectionRest("upcoming_bookings"),
-    fetchFirestoreCollectionRest("manual_closures"),
-    fetchFirestoreCollectionRest("meta").catch(() => [])
-  ]);
-
-  state.upcomingMap.clear();
-  for (const { id, data } of upDocs) state.upcomingMap.set(id, data);
-  recomputeMemberPhones();
-
-  state.manualMap.clear();
-  for (const { id, data } of manDocs) state.manualMap.set(id, data);
-
-  const syncDoc = metaDocs.find((d) => d.id === "sync_status");
-  if (syncDoc) state.syncMeta = syncDoc.data;
-
-  state.isLoading = false;
-  state.loadError = null;
-  renderAll();
 }
 
 async function initFirebaseMode() {
   el.modeBadge.textContent = "Firebase Live";
   el.modeBadge.className = "badge badge-live";
-  state.isLoading = true;
+
+  // Tampilkan cache lokal seketika jika tersedia (0ms render), sambil menunggu data live SDK
+  const hadCache = restoreLiveCache();
+  state.isLoading = !hadCache;
   renderAll();
 
-  // 1) Muat data seketika via HTTPS REST API (tahan blokir WebChannel di HP/WiFi)
-  try {
-    await loadDataViaFirestoreRest();
-  } catch (err) {
-    console.error("REST load error:", err);
-    state.loadError = err.message || "Gagal memuat jadwal dari Firestore.";
-    state.isLoading = false;
-    renderAll();
-    showToast("Gagal memuat jadwal: " + state.loadError);
-  }
-
-  // 2) Sambungkan Firebase SDK untuk Auth Admin, Transaksi Anti-Bentrok, & Real-time Listener
   try {
     const [appMod, fsMod, authMod] = await Promise.all([
       import("https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js"),
@@ -308,30 +271,71 @@ async function initFirebaseMode() {
       renderAll();
     });
 
+    // Hemat 99% read: cukup 1 dokumen meta/upcoming_bundle untuk semua 230+ booking upcoming!
+    let fallbackUpcomingAttached = false;
+    const attachFallbackUpcomingCollection = () => {
+      if (fallbackUpcomingAttached) return;
+      fallbackUpcomingAttached = true;
+      fsMod.onSnapshot(
+        fsMod.collection(state.db, "upcoming_bookings"),
+        (snap) => {
+          state.upcomingMap.clear();
+          snap.forEach((docSnap) => state.upcomingMap.set(docSnap.id, docSnap.data()));
+          recomputeMemberPhones();
+          state.isLoading = false;
+          state.loadError = null;
+          saveLiveCache();
+          renderAll();
+        },
+        (err) => {
+          console.warn("onSnapshot upcoming_bookings:", err);
+          if (state.upcomingMap.size === 0) {
+            state.loadError = "Koneksi jadwal sibuk. Coba muat ulang sebentar lagi.";
+            state.isLoading = false;
+            renderAll();
+          }
+        }
+      );
+    };
+
     fsMod.onSnapshot(
-      fsMod.collection(state.db, "upcoming_bookings"),
-      (snap) => {
-        if (snap.empty && state.upcomingMap.size > 0 && snap.metadata?.fromCache) return;
-        state.upcomingMap.clear();
-        snap.forEach((docSnap) => state.upcomingMap.set(docSnap.id, docSnap.data()));
-        recomputeMemberPhones();
-        state.isLoading = false;
-        state.loadError = null;
-        renderAll();
+      fsMod.doc(state.db, "meta", "upcoming_bundle"),
+      (docSnap) => {
+        if (docSnap.exists() && docSnap.data()?.items) {
+          const items = docSnap.data().items;
+          state.upcomingMap.clear();
+          for (const [sid, data] of Object.entries(items)) {
+            state.upcomingMap.set(sid, data);
+          }
+          recomputeMemberPhones();
+          state.isLoading = false;
+          state.loadError = null;
+          saveLiveCache();
+          renderAll();
+        } else {
+          attachFallbackUpcomingCollection();
+        }
       },
-      (err) => console.warn("onSnapshot upcoming_bookings:", err)
+      (err) => {
+        console.warn("onSnapshot upcoming_bundle:", err);
+        attachFallbackUpcomingCollection();
+      }
     );
 
     fsMod.onSnapshot(
       fsMod.collection(state.db, "manual_closures"),
       (snap) => {
-        if (snap.empty && state.manualMap.size > 0 && snap.metadata?.fromCache) return;
         state.manualMap.clear();
         snap.forEach((docSnap) => state.manualMap.set(docSnap.id, docSnap.data()));
         state.isLoading = false;
+        saveLiveCache();
         renderAll();
       },
-      (err) => console.warn("onSnapshot manual_closures:", err)
+      (err) => {
+        console.warn("onSnapshot manual_closures:", err);
+        state.isLoading = false;
+        renderAll();
+      }
     );
 
     fsMod.onSnapshot(
@@ -339,6 +343,7 @@ async function initFirebaseMode() {
       (docSnap) => {
         if (docSnap.exists()) {
           state.syncMeta = docSnap.data();
+          saveLiveCache();
           renderHeaderAndVisibility();
         }
       },
@@ -346,6 +351,11 @@ async function initFirebaseMode() {
     );
   } catch (err) {
     console.error("Firebase SDK init error:", err);
+    if (state.upcomingMap.size === 0) {
+      state.loadError = "Gagal menghubungkan ke Firebase: " + (err.message || err);
+    }
+    state.isLoading = false;
+    renderAll();
   }
 }
 
@@ -905,9 +915,6 @@ async function handleSubmitClosure(ev) {
     }
 
     closeClosureModal();
-    if (state.useFirebase) {
-      loadDataViaFirestoreRest().catch(() => {});
-    }
     showToast(
       state.modalMode === "create"
         ? `Berhasil menutup ${targets.length} slot (${publicLabel}) atas nama ${nama}.`
@@ -936,9 +943,6 @@ async function handleDeleteClosure() {
       renderAll();
     }
     closeClosureModal();
-    if (state.useFirebase) {
-      loadDataViaFirestoreRest().catch(() => {});
-    }
     showToast(`Slot ${state.modalDate} ${formatHourRange(state.modalHour)} dibuka kembali.`);
   } catch (err) {
     showToast("Gagal menghapus: " + err.message);

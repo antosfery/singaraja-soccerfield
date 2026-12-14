@@ -218,21 +218,47 @@ def push_to_firestore(
 
     db = firestore.client()
     col_up = db.collection("upcoming_bookings")
+    bundle_ref = db.collection("meta").document("upcoming_bundle")
 
-    # 1) Upsert all current upcoming bookings + delete stale ones no longer upcoming
-    existing_ids = {doc.id for doc in col_up.stream()}
+    # 1) Diff-only sync: baca bundle terakhir (hanya 1 read!) untuk bandingkan perubahan
+    #    sehingga tidak memboroskan kuota write harian Firebase Spark (20.000/hari).
+    prev_bundle_snap = bundle_ref.get()
+    prev_items = (prev_bundle_snap.to_dict() or {}).get("items", {}) if prev_bundle_snap.exists else {}
+    if not isinstance(prev_items, dict):
+        prev_items = {}
+
     new_map = {item["slot_id"]: item for item in upcoming}
-    stale_ids = existing_ids - set(new_map.keys())
-
     ops = []
-    for slot_id, item in new_map.items():
-        doc_payload = dict(item)
-        doc_payload["synced_at"] = synced_at
-        ops.append(("set", col_up.document(slot_id), doc_payload))
-    for slot_id in stale_ids:
-        ops.append(("delete", col_up.document(slot_id), None))
+    changed_count = 0
+    deleted_count = 0
 
-    # Optional initial seed of existing GoSport Arena Tutup entries (skip if slot is in upcoming or already in manual_closures)
+    if not prev_items:
+        # Inisialisasi pertama jika bundle belum pernah dibuat -> cek existing IDs sekali saja
+        existing_ids = {doc.id for doc in col_up.stream()}
+        stale_ids = existing_ids - set(new_map.keys())
+        for slot_id, item in new_map.items():
+            if slot_id not in existing_ids:
+                doc_payload = dict(item)
+                doc_payload["synced_at"] = synced_at
+                ops.append(("set", col_up.document(slot_id), doc_payload))
+                changed_count += 1
+        for slot_id in stale_ids:
+            ops.append(("delete", col_up.document(slot_id), None))
+            deleted_count += 1
+    else:
+        # Hanya tulis dokumen yang BARU atau BERUBAH!
+        for slot_id, item in new_map.items():
+            old_item = prev_items.get(slot_id)
+            if old_item != item:
+                doc_payload = dict(item)
+                doc_payload["synced_at"] = synced_at
+                ops.append(("set", col_up.document(slot_id), doc_payload))
+                changed_count += 1
+        for slot_id in set(prev_items.keys()) - set(new_map.keys()):
+            ops.append(("delete", col_up.document(slot_id), None))
+            deleted_count += 1
+
+    # Optional initial seed of existing GoSport Arena Tutup entries
     seeded_count = 0
     if seed_tutup and seed_closures:
         col_man = db.collection("manual_closures")
@@ -244,6 +270,21 @@ def push_to_firestore(
             ops.append(("set", col_man.document(sid), item))
             seeded_count += 1
 
+    # Selalu perbarui 1 dokumen bundle ringkas (hemat 99% read di web app: 1 read vs 230 read!)
+    bundle_changed = (not prev_bundle_snap.exists) or (changed_count > 0) or (deleted_count > 0)
+    if bundle_changed:
+        ops.append((
+            "set",
+            bundle_ref,
+            {
+                "synced_at": synced_at,
+                "period_start": start_date.strftime("%Y-%m-%d"),
+                "period_end": end_date.strftime("%Y-%m-%d"),
+                "total_upcoming": len(upcoming),
+                "items": new_map,
+            },
+        ))
+
     # Commit in chunks of 400 (Firestore batch limit = 500)
     for i in range(0, len(ops), 400):
         batch = db.batch()
@@ -254,20 +295,21 @@ def push_to_firestore(
                 batch.delete(ref)
         batch.commit()
 
-    # Update sync metadata
+    # Update sync metadata (1 write)
     db.collection("meta").document("sync_status").set({
         "last_sync_at": synced_at,
         "period_start": start_date.strftime("%Y-%m-%d"),
         "period_end": end_date.strftime("%Y-%m-%d"),
         "total_upcoming": len(upcoming),
-        "deleted_stale": len(stale_ids),
+        "changed_docs": changed_count,
+        "deleted_stale": deleted_count,
         "arena_name": "Singaraja Soccerfield",
         "source": "gosport_openapi_v2",
     })
 
     print(
-        f"FIREBASE SYNC OK | upcoming={len(upcoming)}, stale_deleted={len(stale_ids)}, "
-        f"seeded_manual_closures={seeded_count}"
+        f"FIREBASE SYNC OK | upcoming={len(upcoming)}, changed_written={changed_count}, "
+        f"stale_deleted={deleted_count}, bundle_updated={bundle_changed}, seeded_manual={seeded_count}"
     )
 
 
