@@ -656,6 +656,77 @@ body {
   font-weight: 600;
 }
 
+/* Info & FAQ SEO Section (rapi di bawah jadwal) */
+.seo-section {
+  max-width: 640px;
+  margin: 22px auto 0;
+}
+
+.seo-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  box-shadow: var(--shadow);
+  color: #334155;
+  font-size: 0.84rem;
+}
+
+.seo-card h2 {
+  margin: 0 0 8px;
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.seo-card p {
+  margin: 0 0 12px;
+  line-height: 1.55;
+}
+
+.seo-card a {
+  color: #059669;
+  font-weight: 600;
+  text-decoration: none;
+}
+.seo-card a:hover { text-decoration: underline; }
+
+.faq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.faq-list details {
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.faq-list summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--text);
+  font-size: 0.82rem;
+}
+
+.faq-list details p {
+  margin: 8px 0 0;
+  font-size: 0.8rem;
+  color: #475569;
+}
+
+.site-footer {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 0.74rem;
+  color: var(--muted);
+  text-align: center;
+}
+
 /* Sticky Bottom Booking Bar untuk Pelanggan */
 .booking-bar {
   position: fixed;
