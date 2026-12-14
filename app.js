@@ -1,4 +1,4 @@
-import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261214j";
+import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261214k";
 
 const HARI_ID = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 const HARI_SHORT = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
@@ -814,6 +814,12 @@ function calcSelectedPricing(hoursArr) {
   return { total, dp, remaining: total - dp, dpPct };
 }
 
+function isOnlinePaymentEnabled() {
+  if (APP_CONFIG.enableOnlinePayment === true) return true;
+  const host = window.location.hostname;
+  return host === "localhost" || host === "127.0.0.1";
+}
+
 function renderCustomerBookingBar() {
   const isAdmin = Boolean(state.adminUser);
   if (isAdmin || state.activeView !== "schedule" || state.customerSelectedHours.size === 0) {
@@ -824,9 +830,20 @@ function renderCustomerBookingBar() {
 
   const sortedHours = [...state.customerSelectedHours].sort((a, b) => a - b);
   const rangesText = sortedHours.map(formatHourRange).join(", ");
-  const { total, dp } = calcSelectedPricing(sortedHours);
-  el.bookingBarTitle.textContent = `${sortedHours.length} Jam • DP 50%: ${formatRp(dp)}`;
-  el.bookingBarDetail.textContent = `${formatDateLong(state.selectedDate)} (${rangesText}) • Total ${formatRp(total)}`;
+  const showOnlinePay = isOnlinePaymentEnabled();
+
+  if (el.btnBookingOnline) {
+    el.btnBookingOnline.classList.toggle("hidden", !showOnlinePay);
+  }
+
+  if (showOnlinePay) {
+    const { total, dp } = calcSelectedPricing(sortedHours);
+    el.bookingBarTitle.textContent = `${sortedHours.length} Jam • DP 50%: ${formatRp(dp)}`;
+    el.bookingBarDetail.textContent = `${formatDateLong(state.selectedDate)} (${rangesText}) • Total ${formatRp(total)}`;
+  } else {
+    el.bookingBarTitle.textContent = `${sortedHours.length} Jam Dipilih`;
+    el.bookingBarDetail.textContent = `${formatDateLong(state.selectedDate)} (${rangesText})`;
+  }
   el.bookingBar.classList.remove("hidden");
   document.body.classList.add("has-booking-bar");
 }
@@ -880,6 +897,7 @@ function showPaymentStep(stepName) {
 }
 
 function openPaymentModal() {
+  if (!isOnlinePaymentEnabled()) return;
   const sortedHours = [...state.customerSelectedHours].sort((a, b) => a - b);
   if (!sortedHours.length) {
     showToast("Pilih minimal 1 slot hijau terlebih dahulu.");
