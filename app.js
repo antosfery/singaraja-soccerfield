@@ -174,6 +174,7 @@ const el = {
   loginMemberPassword: document.getElementById("loginMemberPassword"),
   memberLoginError: document.getElementById("memberLoginError"),
   btnSubmitMemberLogin: document.getElementById("btnSubmitMemberLogin"),
+  btnForgotPasswordWa: document.getElementById("btnForgotPasswordWa"),
   memberAvatar: document.getElementById("memberAvatar"),
   memberProfileName: document.getElementById("memberProfileName"),
   memberProfilePhone: document.getElementById("memberProfilePhone"),
@@ -182,6 +183,12 @@ const el = {
   btnMemberOpenBookings: document.getElementById("btnMemberOpenBookings"),
   profileBookingCount: document.getElementById("profileBookingCount"),
   btnMemberGoSchedule: document.getElementById("btnMemberGoSchedule"),
+  btnMemberToggleChangePw: document.getElementById("btnMemberToggleChangePw"),
+  memberChangePwForm: document.getElementById("memberChangePwForm"),
+  memberNewPw: document.getElementById("memberNewPw"),
+  memberNewPwConfirm: document.getElementById("memberNewPwConfirm"),
+  memberChangePwError: document.getElementById("memberChangePwError"),
+  btnSaveMemberNewPw: document.getElementById("btnSaveMemberNewPw"),
   btnMemberLogout: document.getElementById("btnMemberLogout"),
   navMemberBookings: document.getElementById("navMemberBookings"),
   navBookingCount: document.getElementById("navBookingCount"),
@@ -2622,11 +2629,85 @@ function renderAdminMembersList() {
               <option value="special" ${isSpec ? "selected" : ""}>⭐ Member Special (Tanpa DP)</option>
             </select>
           </div>
-          <button type="button" class="btn btn-primary btn-sm" data-action="save-member">Simpan</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" data-action="save-member">Simpan</button>
+            <button type="button" class="btn btn-outline btn-sm" data-action="reset-member-pw" title="Reset password member ini">🔑 Reset PW</button>
+          </div>
         </div>
       </div>
     `;
   }).join("");
+}
+
+async function handleResetMemberPassword(cardEl, btnEl) {
+  const uid = cardEl.dataset.memberUid;
+  const displayName = cardEl.querySelector('[data-field="display_name"]')?.value?.trim() || "Member";
+  const newPassword = prompt(`Masukkan password baru untuk "${displayName}" (minimal 6 karakter):`);
+  if (!newPassword) return;
+  if (newPassword.trim().length < 6) {
+    showToast("Password baru minimal 6 karakter.");
+    return;
+  }
+
+  btnEl.disabled = true;
+  btnEl.textContent = "...";
+  el.adminMembersError.classList.add("hidden");
+
+  try {
+    const token = await getCurrentIdToken();
+    const resp = await fetch(`${getVercelApiBase()}/api/admin-members`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ op: "reset_password", uid, new_password: newPassword.trim() })
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok) throw new Error(data.error || "Gagal reset password.");
+    showToast(`🔑 Password "${displayName}" berhasil direset! Silakan kirimkan ke WA member.`);
+  } catch (err) {
+    el.adminMembersError.textContent = err.message || "Gagal reset password.";
+    el.adminMembersError.classList.remove("hidden");
+  } finally {
+    btnEl.disabled = false;
+    btnEl.textContent = "🔑 Reset PW";
+  }
+}
+
+async function handleMemberChangePassword(ev) {
+  ev.preventDefault();
+  el.memberChangePwError.classList.add("hidden");
+  const pw1 = el.memberNewPw.value;
+  const pw2 = el.memberNewPwConfirm.value;
+  if (pw1.length < 6) {
+    el.memberChangePwError.textContent = "Password baru minimal 6 karakter.";
+    el.memberChangePwError.classList.remove("hidden");
+    return;
+  }
+  if (pw1 !== pw2) {
+    el.memberChangePwError.textContent = "Password baru dan Ulangi Password tidak sama.";
+    el.memberChangePwError.classList.remove("hidden");
+    return;
+  }
+  el.btnSaveMemberNewPw.disabled = true;
+  el.btnSaveMemberNewPw.textContent = "Menyimpan...";
+  try {
+    const token = await getCurrentIdToken();
+    const resp = await fetch(`${getVercelApiBase()}/api/member-profile`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ new_password: pw1 })
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok) throw new Error(data.error || "Gagal mengganti password.");
+    el.memberChangePwForm.reset();
+    el.memberChangePwForm.classList.add("hidden");
+    showToast("🔑 Password akun Anda berhasil diganti!");
+  } catch (err) {
+    el.memberChangePwError.textContent = err.message || "Gagal mengganti password.";
+    el.memberChangePwError.classList.remove("hidden");
+  } finally {
+    el.btnSaveMemberNewPw.disabled = false;
+    el.btnSaveMemberNewPw.textContent = "Simpan Password Baru";
+  }
 }
 
 async function handleSaveAdminMember(cardEl, btnEl) {
@@ -3671,11 +3752,33 @@ function bindUIEvents() {
   if (el.adminMemberSearch) el.adminMemberSearch.addEventListener("input", renderAdminMembersList);
   if (el.adminMembersList) {
     el.adminMembersList.addEventListener("click", (ev) => {
-      const btn = ev.target.closest('[data-action="save-member"]');
+      const btn = ev.target.closest("[data-action]");
       if (!btn) return;
       const card = btn.closest("[data-member-uid]");
-      if (card) handleSaveAdminMember(card, btn);
+      if (!card) return;
+      if (btn.dataset.action === "save-member") handleSaveAdminMember(card, btn);
+      else if (btn.dataset.action === "reset-member-pw") handleResetMemberPassword(card, btn);
     });
+  }
+
+  if (el.btnForgotPasswordWa) {
+    el.btnForgotPasswordWa.addEventListener("click", () => {
+      const typed = (el.loginMemberIdentifier?.value || "").trim();
+      const info = typed ? ` (${typed})` : "";
+      const msg =
+        `Halo Admin ${APP_CONFIG.arenaName}, saya lupa password akun Member saya${info}.\n` +
+        `Mohon bantu reset password akun saya. Terima kasih.`;
+      window.open(buildWaUrl(APP_CONFIG.bookingWaNumber, msg), "_blank", "noopener");
+    });
+  }
+  if (el.btnMemberToggleChangePw && el.memberChangePwForm) {
+    el.btnMemberToggleChangePw.addEventListener("click", () => {
+      el.memberChangePwForm.classList.toggle("hidden");
+      el.memberChangePwError.classList.add("hidden");
+    });
+  }
+  if (el.memberChangePwForm) {
+    el.memberChangePwForm.addEventListener("submit", handleMemberChangePassword);
   }
 
   // Modal Login Terpadu (Member & Admin + Daftar Member)

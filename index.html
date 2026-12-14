@@ -1133,6 +1133,11 @@
             <button id="btnSubmitMemberLogin" class="btn-lime btn-lime-sm btn-lime-full" type="submit">
               Login
             </button>
+            <div style="text-align:center;margin-top:2px;">
+              <button id="btnForgotPasswordWa" class="link-mini-btn" type="button">
+                Lupa password? Minta reset via WhatsApp Admin
+              </button>
+            </div>
           </form>
 
           <!-- Form Daftar Member (4 Field Simpel: No HP, Username, Password, Ulangi Password) -->
@@ -1192,6 +1197,21 @@
             <button id="btnMemberGoSchedule" class="btn btn-outline" type="button">
               📅 Cek Jadwal Lapangan
             </button>
+            <button id="btnMemberToggleChangePw" class="btn btn-outline" type="button">
+              🔑 Ganti Password Akun
+            </button>
+            <form id="memberChangePwForm" class="admin-subform hidden" style="margin-top:2px;">
+              <div class="form-row">
+                <label for="memberNewPw" class="field-label">Password Baru *</label>
+                <input id="memberNewPw" type="password" autocomplete="new-password" placeholder="Minimal 6 karakter" required />
+              </div>
+              <div class="form-row">
+                <label for="memberNewPwConfirm" class="field-label">Ulangi Password Baru *</label>
+                <input id="memberNewPwConfirm" type="password" autocomplete="new-password" placeholder="Ketik ulang password baru" required />
+              </div>
+              <div id="memberChangePwError" class="alert alert-danger hidden"></div>
+              <button id="btnSaveMemberNewPw" class="btn btn-primary btn-sm" type="submit">Simpan Password Baru</button>
+            </form>
             <button id="btnMemberLogout" class="btn btn-outline" type="button">
               🚪 Keluar dari Akun Member
             </button>
@@ -1475,6 +1495,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261214aa"></script>
+  <script type="module" src="./app.js?v=20261214ac"></script>
 </body>
 </html>

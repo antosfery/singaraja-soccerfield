@@ -30,7 +30,7 @@ module.exports = async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
 
   if (req.method === "OPTIONS") return res.status(200).end();
-  if (req.method !== "GET") return res.status(405).json({ error: "Method not allowed" });
+  if (req.method !== "GET" && req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
   try {
     const authHeader = String(req.headers?.authorization || "");
@@ -44,6 +44,17 @@ module.exports = async function handler(req, res) {
     const email = String(decoded.email || "").toLowerCase();
     if (!email.endsWith("@" + MEMBER_DOMAIN)) {
       return res.status(403).json({ error: "Akun bukan Member." });
+    }
+
+    // POST: Member mengganti passwordnya sendiri
+    if (req.method === "POST") {
+      const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
+      const newPassword = String(body.new_password || "");
+      if (newPassword.length < 6 || newPassword.length > 64) {
+        return res.status(400).json({ error: "Password baru minimal 6 karakter." });
+      }
+      await admin.auth().updateUser(decoded.uid, { password: newPassword });
+      return res.status(200).json({ ok: true, updated: true });
     }
 
     const [authUser, fsSnap] = await Promise.all([

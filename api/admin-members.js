@@ -111,22 +111,35 @@ module.exports = async function handler(req, res) {
 
     if (req.method === "POST") {
       const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
+      const op = String(body.op || "update").toLowerCase();
       const uid = String(body.uid || "").trim();
-      const displayName = String(body.display_name || "").trim();
-      const phoneRaw = String(body.phone || "").trim();
-      const memberType = body.member_type === "special" ? "special" : "regular";
 
       if (!uid) {
         return res.status(400).json({ error: "UID member wajib diisi." });
-      }
-      if (displayName.length < 2 || displayName.length > 60) {
-        return res.status(400).json({ error: "Nama member harus 2–60 karakter." });
       }
 
       const authUser = await admin.auth().getUser(uid);
       const email = String(authUser.email || "").toLowerCase();
       if (!email.endsWith("@" + MEMBER_DOMAIN)) {
         return res.status(400).json({ error: "Akun ini bukan akun Member." });
+      }
+
+      // Reset password akun Member oleh Admin
+      if (op === "reset_password") {
+        const newPassword = String(body.new_password || "");
+        if (newPassword.length < 6 || newPassword.length > 64) {
+          return res.status(400).json({ error: "Password baru harus 6–64 karakter." });
+        }
+        await admin.auth().updateUser(uid, { password: newPassword });
+        return res.status(200).json({ ok: true, uid, reset: true });
+      }
+
+      const displayName = String(body.display_name || "").trim();
+      const phoneRaw = String(body.phone || "").trim();
+      const memberType = body.member_type === "special" ? "special" : "regular";
+
+      if (displayName.length < 2 || displayName.length > 60) {
+        return res.status(400).json({ error: "Nama member harus 2–60 karakter." });
       }
 
       const parsed = parseMemberDisplayName(authUser.displayName, email);
