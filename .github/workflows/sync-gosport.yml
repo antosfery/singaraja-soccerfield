@@ -1,0 +1,29 @@
+name: Sync GoSport Upcoming to Firebase
+
+on:
+  schedule:
+    # Otomatis sinkron setiap 15 menit agar jadwal Booking Upcoming selalu terbaru di Firebase
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Pull GoSport OpenAPI v2 & Push to Firebase Firestore
+        env:
+          GOSPORT_API_KEY: ${{ secrets.GOSPORT_API_KEY }}
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          GOSPORT_SYNC_MONTHS: "3"
+        run: python scripts/sync_gosport_to_firebase.py --push-firebase --snapshot-out ""

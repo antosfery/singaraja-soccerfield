@@ -1,0 +1,41 @@
+// ============================================================================
+// KONFIGURASI FIREBASE WEB APP
+// ============================================================================
+// Setelah membuat project di https://console.firebase.google.com/ :
+// 1. Klik Project Settings -> Your apps -> Add app (Web </>)
+// 2. Salin isi `firebaseConfig` di bawah ini dan ganti nilai placeholder-nya.
+// 3. Aktifkan Firestore Database & Authentication (Email/Password) untuk Admin.
+//
+// Selama masih berisi "ISI_...", aplikasi otomatis berjalan dalam MODE PREVIEW
+// menggunakan data live GoSport terakhir (`data/live_snapshot.json`) + localStorage.
+// ============================================================================
+
+export const firebaseConfig = {
+  apiKey: "AIzaSyBIUmUEJomSpLiKq9vPjnVLl12yXtSP2QQ",
+  authDomain: "singaraja-soccerfield.firebaseapp.com",
+  projectId: "singaraja-soccerfield",
+  storageBucket: "singaraja-soccerfield.firebasestorage.app",
+  messagingSenderId: "54142793683",
+  appId: "1:54142793683:web:048b373c8b282abd01a126",
+  measurementId: "G-H60G3T8KEV"
+};
+
+export const APP_CONFIG = {
+  arenaName: "Singaraja Soccerfield",
+  sportName: "Mini Soccer",
+  bookingWaNumber: "085137770828",
+  communityWaUrl: "https://chat.whatsapp.com/CiBOcKkIlF7IeExHaTKpie?s=sw&p=a&iam=2",
+  openHour: 7,   // Jam buka tampilan kalender (07:00)
+  closeHour: 23, // Slot terakhir yang ditampilkan (23:00 -> 23:00 - 00:00)
+  timezoneLabel: "WITA (UTC+8)",
+  demoAdminPin: "1234"
+};
+
+export function isFirebaseConfigured() {
+  return (
+    firebaseConfig.apiKey &&
+    !firebaseConfig.apiKey.startsWith("ISI_") &&
+    firebaseConfig.projectId &&
+    !firebaseConfig.projectId.startsWith("ISI_")
+  );
+}

@@ -1,0 +1,12 @@
+# Secrets & snapshot lokal - JANGAN PERNAH di-commit ke GitHub!
+.env
+firebase-service-account.json
+*service-account*.json
+*.key
+data/live_snapshot.json
+
+# Python & OS
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

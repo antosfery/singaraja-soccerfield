@@ -1,0 +1,35 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null;
+    }
+
+    // Data Booking Upcoming hasil sinkronisasi otomatis GoSport OpenAPI v2.
+    // Hanya boleh ditulis oleh server sync (Firebase Admin SDK), dibaca oleh web app.
+    match /upcoming_bookings/{slotId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Jadwal Tutup Manual oleh Admin.
+    // Publik/web app boleh membaca status ketersediaan (atau ganti `if isAdmin()` jika khusus admin saja).
+    // Membuat/mengubah/menghapus tutup HANYA boleh dilakukan Admin yang login,
+    // dan dilarang keras jika slotId sudah ada di upcoming_bookings!
+    match /manual_closures/{slotId} {
+      allow read: if true;
+      allow create: if isAdmin()
+        && !exists(/databases/$(database)/documents/upcoming_bookings/$(slotId));
+      allow update: if isAdmin()
+        && !exists(/databases/$(database)/documents/upcoming_bookings/$(slotId));
+      allow delete: if isAdmin();
+    }
+
+    // Metadata sinkronisasi terakhir
+    match /meta/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+  }
+}
