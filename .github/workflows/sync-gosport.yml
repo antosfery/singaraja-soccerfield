@@ -1,9 +1,8 @@
 name: Sync GoSport Upcoming to Firebase
 
 on:
-  schedule:
-    # Otomatis sinkron diff-only setiap 10 menit (sangat hemat kuota: hanya 1 read & 0-2 write jika ada booking baru)
-    - cron: "*/10 * * * *"
+  # Auto-sync setiap 5 menit kini ditangani oleh Vercel (/api/sync-gosport) + cron-job.org.
+  # Workflow ini disimpan sebagai cadangan manual saja agar tidak double-sync.
   workflow_dispatch:
 
 jobs:
