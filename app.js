@@ -136,6 +136,7 @@ const el = {
   statSelectedDateLabel: document.getElementById("statSelectedDateLabel"),
   statRole: document.getElementById("statRole"),
   quickDatePicker: document.getElementById("quickDatePicker"),
+  btnPickDate: document.getElementById("btnPickDate"),
   quickDateStrip: document.getElementById("quickDateStrip"),
   btnPrevMonth: document.getElementById("btnPrevMonth"),
   btnNextMonth: document.getElementById("btnNextMonth"),
@@ -2670,6 +2671,23 @@ function exportCsv() {
 // ============================================================================
 
 function bindUIEvents() {
+  const openNativeDatePicker = () => {
+    if (!el.quickDatePicker) return;
+    try {
+      if (typeof el.quickDatePicker.showPicker === "function") {
+        el.quickDatePicker.showPicker();
+        return;
+      }
+    } catch {}
+    el.quickDatePicker.focus();
+    el.quickDatePicker.click();
+  };
+  if (el.btnPickDate) el.btnPickDate.addEventListener("click", openNativeDatePicker);
+  el.quickDatePicker.addEventListener("click", () => {
+    try {
+      if (typeof el.quickDatePicker.showPicker === "function") el.quickDatePicker.showPicker();
+    } catch {}
+  });
   el.quickDatePicker.addEventListener("change", (ev) => {
     if (ev.target.value) selectDate(ev.target.value);
   });

@@ -134,7 +134,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261214y" />
+  <link rel="stylesheet" href="./styles.css?v=20261214z" />
 </head>
 <body class="header-over-hero">
   <!-- ========================================================================
@@ -630,10 +630,12 @@
             <h3 id="selectedDayTitle" class="date-heading">Senin, 14 Desember 2026</h3>
             <p id="selectedDaySummary" class="date-sub">Memuat jadwal...</p>
           </div>
-          <label class="date-picker-btn" title="Pilih tanggal lain">
-            <span>📅 Pilih Tanggal</span>
-            <input id="quickDatePicker" type="date" />
-          </label>
+          <div class="date-picker-wrap">
+            <button type="button" id="btnPickDate" class="date-picker-btn" title="Pilih tanggal lain">
+              <span>📅 Pilih Tanggal</span>
+            </button>
+            <input id="quickDatePicker" class="date-picker-native" type="date" aria-label="Pilih tanggal" />
+          </div>
         </div>
         <div id="quickDateStrip" class="quick-date-strip"></div>
         <div class="legend-strip">
@@ -1189,6 +1191,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261214x"></script>
+  <script type="module" src="./app.js?v=20261214z"></script>
 </body>
 </html>
