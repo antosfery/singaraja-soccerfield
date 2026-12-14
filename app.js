@@ -1,4 +1,4 @@
-import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261214g";
+import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261214h";
 
 const HARI_ID = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 const HARI_SHORT = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
@@ -49,6 +49,14 @@ const el = {
   adminStatsSection: document.getElementById("adminStatsSection"),
   adminSidebar: document.getElementById("adminSidebar"),
   adminFilterBar: document.getElementById("adminFilterBar"),
+  heroSection: document.getElementById("heroSection"),
+  publicTopNav: document.getElementById("publicTopNav"),
+  publicScheduleHead: document.getElementById("publicScheduleHead"),
+  galleryGrid: document.getElementById("galleryGrid"),
+  lightboxModal: document.getElementById("lightboxModal"),
+  lightboxImg: document.getElementById("lightboxImg"),
+  lightboxCaption: document.getElementById("lightboxCaption"),
+  btnCloseLightbox: document.getElementById("btnCloseLightbox"),
   mainLayout: document.getElementById("mainLayout"),
   statUpcoming: document.getElementById("statUpcoming"),
   statPeriod: document.getElementById("statPeriod"),
@@ -443,12 +451,20 @@ function renderAll() {
 function renderHeaderAndVisibility() {
   const isAdmin = Boolean(state.adminUser);
 
+  document.body.classList.toggle("is-admin", isAdmin);
   el.adminStatsSection.classList.toggle("hidden", !isAdmin);
   el.adminSidebar.classList.toggle("hidden", !isAdmin);
   el.adminFilterBar.classList.toggle("hidden", !isAdmin);
   el.btnExportCsv.classList.toggle("hidden", !isAdmin);
   el.modeBadge.classList.toggle("hidden", !isAdmin);
   el.previewBanner.classList.toggle("hidden", !(isAdmin && !state.useFirebase));
+
+  if (el.heroSection) el.heroSection.classList.toggle("hidden", isAdmin);
+  if (el.publicTopNav) el.publicTopNav.classList.toggle("hidden", isAdmin);
+  if (el.publicScheduleHead) el.publicScheduleHead.classList.toggle("hidden", isAdmin);
+  document.querySelectorAll(".public-only-section").forEach((sec) => {
+    sec.classList.toggle("hidden", isAdmin);
+  });
 
   el.mainLayout.classList.toggle("admin-layout", isAdmin);
   el.mainLayout.classList.toggle("public-layout", !isAdmin);
@@ -1215,6 +1231,23 @@ function bindUIEvents() {
   el.btnDemoHint.addEventListener("click", () => {
     alert("Buka file SETUP_FIREBASE_GITHUB.md di folder project untuk menghubungkan Firebase & upload ke GitHub Pages.");
   });
+
+  // Lightbox zoom untuk foto galeri lapangan
+  if (el.galleryGrid && el.lightboxModal) {
+    el.galleryGrid.addEventListener("click", (ev) => {
+      const item = ev.target.closest(".gallery-item");
+      if (!item) return;
+      el.lightboxImg.src = item.dataset.full || "";
+      el.lightboxImg.alt = item.dataset.caption || "Foto Singaraja Soccerfield";
+      el.lightboxCaption.textContent = item.dataset.caption || "";
+      el.lightboxModal.classList.remove("hidden");
+    });
+    const closeLb = () => el.lightboxModal.classList.add("hidden");
+    el.btnCloseLightbox.addEventListener("click", closeLb);
+    el.lightboxModal.addEventListener("click", (ev) => {
+      if (ev.target === el.lightboxModal) closeLb();
+    });
+  }
 }
 
 initApp();

@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Singaraja Soccerfield — Booking Lapangan Mini Soccer Singaraja &amp; Bali</title>
-  <meta name="description" content="Cek jadwal kosong real-time dan booking lapangan mini soccer di Singaraja Soccerfield, Buleleng, Bali. Pilih jam tersedia dan langsung booking via WhatsApp tanpa ribet." />
-  <meta name="keywords" content="booking lapangan mini soccer singaraja, singaraja soccerfield, booking mini soccer bali, sewa lapangan mini soccer singaraja, lapangan mini soccer buleleng, jadwal mini soccer singaraja, main bola singaraja bali" />
+  <meta name="description" content="Cek jadwal kosong real-time, daftar harga per jam, fasilitas, dan booking lapangan mini soccer di Singaraja Soccerfield, Buleleng, Bali langsung via WhatsApp." />
+  <meta name="keywords" content="booking lapangan mini soccer singaraja, singaraja soccerfield, booking mini soccer bali, sewa lapangan mini soccer singaraja, lapangan mini soccer buleleng, harga mini soccer singaraja, jadwal mini soccer singaraja" />
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
   <meta name="author" content="Singaraja Soccerfield" />
   <meta name="geo.region" content="ID-BA" />
@@ -26,7 +26,7 @@
   <meta property="og:site_name" content="Singaraja Soccerfield" />
   <meta property="og:url" content="https://singarajasoccerfield.my.id/" />
   <meta property="og:title" content="Singaraja Soccerfield — Booking Lapangan Mini Soccer Singaraja &amp; Bali" />
-  <meta property="og:description" content="Cek jadwal lapangan mini soccer Singaraja secara real-time. Pilih slot hijau yang tersedia dan langsung booking via WhatsApp." />
+  <meta property="og:description" content="Cek jadwal lapangan mini soccer Singaraja secara real-time, lihat harga per jam &amp; fasilitas, lalu booking langsung via WhatsApp." />
   <meta property="og:image" content="https://singarajasoccerfield.my.id/assets/logo.jpg" />
   <meta property="og:image:width" content="512" />
   <meta property="og:image:height" content="512" />
@@ -37,7 +37,7 @@
   <meta name="twitter:description" content="Cek jadwal kosong real-time &amp; booking lapangan mini soccer Singaraja, Buleleng, Bali langsung via WhatsApp." />
   <meta name="twitter:image" content="https://singarajasoccerfield.my.id/assets/logo.jpg" />
 
-  <!-- Structured Data JSON-LD: SportsActivityLocation + FAQPage -->
+  <!-- Structured Data JSON-LD: WebSite + SportsActivityLocation + FAQPage -->
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -54,10 +54,10 @@
         "@id": "https://singarajasoccerfield.my.id/#venue",
         "name": "Singaraja Soccerfield",
         "alternateName": ["Singaraja Soccer Field", "Mini Soccer Singaraja", "Lapangan Mini Soccer Singaraja"],
-        "description": "Lapangan Mini Soccer terbaik di Singaraja, Buleleng, Bali. Cek jadwal ketersediaan lapangan secara real-time dan lakukan booking lapangan mini soccer online langsung via WhatsApp.",
+        "description": "Lapangan Mini Soccer terbaik di Singaraja, Buleleng, Bali. Cek jadwal ketersediaan lapangan secara real-time, lihat daftar harga per jam, dan booking langsung via WhatsApp.",
         "url": "https://singarajasoccerfield.my.id/",
         "logo": "https://singarajasoccerfield.my.id/assets/logo.jpg",
-        "image": "https://singarajasoccerfield.my.id/assets/logo.jpg",
+        "image": "https://singarajasoccerfield.my.id/assets/hero-field.jpg",
         "telephone": "+6285137770828",
         "sport": "Mini Soccer",
         "priceRange": "Rp 650.000 - Rp 850.000",
@@ -109,10 +109,10 @@
           },
           {
             "@type": "Question",
-            "name": "Jam operasional Singaraja Soccerfield Singaraja, Bali?",
+            "name": "Berapa harga sewa lapangan Mini Soccer di Singaraja Soccerfield?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Singaraja Soccerfield buka setiap hari Senin sampai Minggu mulai pukul 07:00 hingga 24:00 WITA."
+              "text": "Sesi Pagi & Siang (07:00 - 15:00 WITA): Rp 700.000/jam (Reguler) atau Rp 650.000/jam (Club/Member). Sesi Sore & Malam (16:00 - 24:00 WITA): Rp 850.000/jam (Reguler) atau Rp 800.000/jam (Club/Member)."
             }
           },
           {
@@ -131,25 +131,32 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261214e" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css?v=20261214h" />
 </head>
 <body>
-  <!-- Header Ringkas -->
+  <!-- Header Navigasi Modern -->
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand">
+      <a class="brand" href="#top">
         <img class="brand-logo-img" src="./assets/logo-mark.png" alt="Logo Singaraja Soccerfield" width="42" height="42" />
         <div>
-          <h1 id="arenaTitle">Singaraja Soccerfield</h1>
-          <p class="subtitle" id="headerSub">Mini Soccer • Pilih slot hijau untuk booking</p>
+          <span class="brand-title" id="arenaTitle">Singaraja Soccerfield</span>
+          <p class="subtitle" id="headerSub">Mini Soccer • Singaraja, Bali</p>
         </div>
-      </div>
+      </a>
+
+      <nav class="top-nav" id="publicTopNav" aria-label="Navigasi utama">
+        <a href="#jadwal">Jadwal</a>
+        <a href="#harga">Harga</a>
+        <a href="#fasilitas">Fasilitas</a>
+        <a href="#lokasi">Lokasi</a>
+      </nav>
 
       <div class="topbar-actions">
         <span id="modeBadge" class="badge badge-preview hidden">Mode Preview</span>
         <button id="btnExportCsv" class="btn btn-outline hidden" type="button" title="Unduh rekap CSV/Excel">
-          ⬇ Export Excel
+          ⬇ Export
         </button>
         <button id="btnAdminAuth" class="btn btn-admin-toggle" type="button">
           🔐 Admin
@@ -168,7 +175,42 @@
     </div>
   </div>
 
-  <main class="container">
+  <!-- HERO BANNER FOTO LAPANGAN (tampil di mode publik, otomatis tersembunyi saat Admin login agar langsung fokus kelola jadwal) -->
+  <section id="heroSection" class="hero-wrapper">
+    <div class="hero-card">
+      <img class="hero-bg" src="./assets/hero-field.jpg" alt="Lapangan Mini Soccer Singaraja Soccerfield Bali" />
+      <div class="hero-overlay"></div>
+      <div class="hero-content">
+        <div class="hero-pill">
+          <span class="live-dot"></span>
+          <span>Buka Setiap Hari • 07:00 – 24:00 WITA</span>
+        </div>
+        <h1>Singaraja Soccerfield</h1>
+        <p class="hero-desc">
+          Lapangan Mini Soccer rumput sintetis di Singaraja, Buleleng, Bali. Cek jadwal kosong <em>real-time</em>, pilih jam main Anda, dan booking instan lewat WhatsApp.
+        </p>
+        <div class="hero-cta-row">
+          <a href="#jadwal" class="btn btn-hero-primary">📅 Cek Jadwal &amp; Booking</a>
+          <a
+            id="btnHeroMaps"
+            href="https://www.google.com/maps/search/?api=1&query=Singaraja+Soccerfield+Buleleng+Bali"
+            target="_blank"
+            rel="noopener"
+            class="btn btn-hero-maps"
+          >
+            📍 Arah Google Maps
+          </a>
+        </div>
+        <div class="hero-highlights">
+          <span>🌿 Rumput Sintetis</span>
+          <span>💡 Lampu LED Stadion</span>
+          <span>⚡ Jadwal Real-Time</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main id="top" class="container">
     <!-- Ringkasan Statistik (KHUSUS ADMIN) -->
     <section id="adminStatsSection" class="stats-grid hidden">
       <div class="stat-card">
@@ -193,116 +235,311 @@
       </div>
     </section>
 
-    <!-- Date Strip Cepat (Selalu Tampil untuk Pelanggan & Admin) -->
-    <section class="date-bar-card">
-      <div class="date-bar-top">
-        <div>
-          <h2 id="selectedDayTitle" class="date-heading">Senin, 14 Desember 2026</h2>
-          <p id="selectedDaySummary" class="date-sub">Memuat jadwal...</p>
-        </div>
-        <label class="date-picker-btn" title="Pilih tanggal lain">
-          <span>📅 Pilih Tanggal</span>
-          <input id="quickDatePicker" type="date" />
-        </label>
+    <!-- ================================================================
+         SECTION 1: JADWAL LIVE & BOOKING SLOT
+         ================================================================ -->
+    <section id="jadwal" class="section-block">
+      <div class="section-head" id="publicScheduleHead">
+        <span class="section-eyebrow">JADWAL REAL-TIME</span>
+        <h2>Cek Ketersediaan &amp; Pilih Jam Main</h2>
       </div>
-      <div id="quickDateStrip" class="quick-date-strip"></div>
-      <div class="legend-strip">
-        <span class="legend-item"><i class="swatch swatch-green"></i> Tersedia (Klik untuk pilih)</span>
-        <span class="legend-item"><i class="swatch swatch-red"></i> Closed / Booked / Member</span>
-      </div>
-    </section>
 
-    <!-- Banner Ajakan Gabung Komunitas WA -->
-    <section class="community-banner">
-      <div class="community-text">
-        <span class="community-icon">🤝</span>
-        <span><strong>Tidak Punya Tim?</strong> Gabung Komunitas Kita Ya</span>
-      </div>
-      <a
-        id="btnCommunityWa"
-        class="btn btn-community"
-        href="https://chat.whatsapp.com/CiBOcKkIlF7IeExHaTKpie?s=sw&p=a&iam=2"
-        target="_blank"
-        rel="noopener"
-      >
-        Klik Disini
-      </a>
-    </section>
-
-    <!-- Layout Utama: Di mode publik 1 kolom bersih; di mode admin 2 kolom (Kalender + Pencarian di kiri) -->
-    <section id="mainLayout" class="main-layout public-layout">
-      <!-- Panel Kiri: Kalender Bulanan & Pencarian (KHUSUS ADMIN) -->
-      <aside id="adminSidebar" class="panel calendar-panel hidden">
-        <div class="panel-header">
-          <div class="month-nav">
-            <button id="btnPrevMonth" class="btn-icon" type="button" aria-label="Bulan sebelumnya">◀</button>
-            <h3 id="monthLabel">Desember 2026</h3>
-            <button id="btnNextMonth" class="btn-icon" type="button" aria-label="Bulan berikutnya">▶</button>
+      <!-- Date Strip Cepat -->
+      <div class="date-bar-card">
+        <div class="date-bar-top">
+          <div>
+            <h3 id="selectedDayTitle" class="date-heading">Senin, 14 Desember 2026</h3>
+            <p id="selectedDaySummary" class="date-sub">Memuat jadwal...</p>
           </div>
-          <button id="btnToday" class="btn btn-sm btn-outline" type="button">Hari Ini</button>
+          <label class="date-picker-btn" title="Pilih tanggal lain">
+            <span>📅 Pilih Tanggal</span>
+            <input id="quickDatePicker" type="date" />
+          </label>
         </div>
-
-        <div class="calendar-weekdays">
-          <span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span>
+        <div id="quickDateStrip" class="quick-date-strip"></div>
+        <div class="legend-strip">
+          <span class="legend-item"><i class="swatch swatch-green"></i> Tersedia (Klik untuk pilih)</span>
+          <span class="legend-item"><i class="swatch swatch-red"></i> Closed / Booked / Member</span>
         </div>
-        <div id="calendarDays" class="calendar-days"></div>
+      </div>
 
-        <div class="search-box">
-          <label for="searchInput" class="field-label">Cari Nama / No WA / Keterangan</label>
-          <input id="searchInput" type="search" placeholder="Misal: Pak Eka, BPD, 0812..." autocomplete="off" />
-          <div id="searchResults" class="search-results hidden"></div>
+      <!-- Banner Ajakan Gabung Komunitas WA -->
+      <div class="community-banner">
+        <div class="community-text">
+          <span class="community-icon">🤝</span>
+          <span><strong>Tidak Punya Tim?</strong> Gabung Komunitas Kita Ya</span>
         </div>
-      </aside>
+        <a
+          id="btnCommunityWa"
+          class="btn btn-community"
+          href="https://chat.whatsapp.com/CiBOcKkIlF7IeExHaTKpie?s=sw&p=a&iam=2"
+          target="_blank"
+          rel="noopener"
+        >
+          Klik Disini
+        </a>
+      </div>
 
-      <!-- Grid Slot Jam -->
-      <section class="panel slots-panel">
-        <div id="adminFilterBar" class="panel-header hidden">
-          <span class="admin-hint">Mode Admin: klik slot <strong>Hijau</strong> untuk Tutup Manual, klik slot <strong>Merah (Closed)</strong> untuk edit/buka.</span>
-          <div class="filter-pills" id="filterPills">
-            <button class="pill active" data-filter="all" type="button">Semua</button>
-            <button class="pill" data-filter="empty" type="button">Tersedia</button>
-            <button class="pill" data-filter="upcoming" type="button">Booked / Member</button>
-            <button class="pill" data-filter="manual" type="button">Closed</button>
-            <button id="btnAdminLogoutAlt" class="pill pill-logout" type="button">🚪 Logout</button>
+      <!-- Layout Utama: Di mode publik 1 kolom bersih; di mode admin 2 kolom (Kalender + Pencarian di kiri) -->
+      <div id="mainLayout" class="main-layout public-layout">
+        <!-- Panel Kiri: Kalender Bulanan & Pencarian (KHUSUS ADMIN) -->
+        <aside id="adminSidebar" class="panel calendar-panel hidden">
+          <div class="panel-header">
+            <div class="month-nav">
+              <button id="btnPrevMonth" class="btn-icon" type="button" aria-label="Bulan sebelumnya">◀</button>
+              <h3 id="monthLabel">Desember 2026</h3>
+              <button id="btnNextMonth" class="btn-icon" type="button" aria-label="Bulan berikutnya">▶</button>
+            </div>
+            <button id="btnToday" class="btn btn-sm btn-outline" type="button">Hari Ini</button>
           </div>
-        </div>
 
-        <div id="slotsList" class="slots-grid-public"></div>
-      </section>
+          <div class="calendar-weekdays">
+            <span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span>
+          </div>
+          <div id="calendarDays" class="calendar-days"></div>
+
+          <div class="search-box">
+            <label for="searchInput" class="field-label">Cari Nama / No WA / Keterangan</label>
+            <input id="searchInput" type="search" placeholder="Misal: Pak Eka, BPD, 0812..." autocomplete="off" />
+            <div id="searchResults" class="search-results hidden"></div>
+          </div>
+        </aside>
+
+        <!-- Grid Slot Jam -->
+        <div class="panel slots-panel">
+          <div id="adminFilterBar" class="panel-header hidden">
+            <span class="admin-hint">Mode Admin: klik slot <strong>Hijau</strong> untuk Tutup Manual, klik slot <strong>Merah (Closed)</strong> untuk edit/buka.</span>
+            <div class="filter-pills" id="filterPills">
+              <button class="pill active" data-filter="all" type="button">Semua</button>
+              <button class="pill" data-filter="empty" type="button">Tersedia</button>
+              <button class="pill" data-filter="upcoming" type="button">Booked / Member</button>
+              <button class="pill" data-filter="manual" type="button">Closed</button>
+              <button id="btnAdminLogoutAlt" class="pill pill-logout" type="button">🚪 Logout</button>
+            </div>
+          </div>
+
+          <div id="slotsList" class="slots-grid-public"></div>
+        </div>
+      </div>
     </section>
 
-    <!-- Info & FAQ Ringkas untuk Pengunjung & SEO Google -->
-    <section class="seo-section" aria-label="Informasi Singaraja Soccerfield">
+    <!-- ================================================================
+         SECTION 2: DAFTAR HARGA PER JAM
+         ================================================================ -->
+    <section id="harga" class="section-block public-only-section">
+      <div class="section-head">
+        <span class="section-eyebrow">TARIF SEWA LAPANGAN</span>
+        <h2>Daftar Harga Per Jam</h2>
+        <p class="section-desc">Harga transparan untuk sewa Reguler maupun harga spesial Club / Member rutin.</p>
+      </div>
+
+      <div class="pricing-grid">
+        <article class="price-card">
+          <div class="price-badge">☀️ Sesi Pagi &amp; Siang</div>
+          <h3>07:00 – 15:00 WITA</h3>
+          <div class="price-rows">
+            <div class="price-row">
+              <div>
+                <span class="price-tier">Reguler</span>
+                <span class="price-sub">Main santai / sekali main</span>
+              </div>
+              <div class="price-amount">Rp 700.000<span>/jam</span></div>
+            </div>
+            <div class="price-row price-row-highlight">
+              <div>
+                <span class="price-tier">Club / Member</span>
+                <span class="price-sub">Jadwal rutin mingguan</span>
+              </div>
+              <div class="price-amount text-green">Rp 650.000<span>/jam</span></div>
+            </div>
+          </div>
+          <ul class="price-perks">
+            <li>✓ Full lapangan Mini Soccer rumput sintetis</li>
+            <li>✓ Area bench pemain &amp; parkir gratis</li>
+            <li>✓ Bisa booking DP atau Lunas</li>
+          </ul>
+          <a
+            class="btn btn-price"
+            href="https://wa.me/6285137770828?text=Halo%20Admin%20Singaraja%20Soccerfield%2C%20saya%20mau%20booking%20Sesi%20Pagi%2FSiang%20(07%3A00-15%3A00)."
+            target="_blank"
+            rel="noopener"
+          >
+            💬 Booking Sesi Pagi
+          </a>
+        </article>
+
+        <article class="price-card price-card-featured">
+          <div class="price-badge price-badge-hot">🌙 Prime Time • Paling Populer</div>
+          <h3>16:00 – 24:00 WITA</h3>
+          <div class="price-rows">
+            <div class="price-row">
+              <div>
+                <span class="price-tier">Reguler</span>
+                <span class="price-sub">Sore &amp; malam lampu stadion</span>
+              </div>
+              <div class="price-amount">Rp 850.000<span>/jam</span></div>
+            </div>
+            <div class="price-row price-row-highlight">
+              <div>
+                <span class="price-tier">Club / Member</span>
+                <span class="price-sub">Hemat Rp 50.000 tiap jam</span>
+              </div>
+              <div class="price-amount text-green">Rp 800.000<span>/jam</span></div>
+            </div>
+          </div>
+          <ul class="price-perks">
+            <li>✓ Pencahayaan penuh Lampu LED Stadion</li>
+            <li>✓ Akses PIN pintu otomatis &amp; kantin buka</li>
+            <li>✓ Cocok untuk fun match, sparing &amp; turnamen</li>
+          </ul>
+          <a
+            class="btn btn-price btn-price-primary"
+            href="https://wa.me/6285137770828?text=Halo%20Admin%20Singaraja%20Soccerfield%2C%20saya%20mau%20booking%20Sesi%20Sore%2FMalam%20(16%3A00-24%3A00)."
+            target="_blank"
+            rel="noopener"
+          >
+            💬 Booking Sesi Sore / Malam
+          </a>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         SECTION 3: GALERI LAPANGAN & FASILITAS
+         ================================================================ -->
+    <section id="fasilitas" class="section-block public-only-section">
+      <div class="section-head">
+        <span class="section-eyebrow">GALERI &amp; FASILITAS</span>
+        <h2>Suasana Lapangan &amp; Fasilitas Lengkap</h2>
+        <p class="section-desc">Ketuk foto untuk memperbesar. Nyaman untuk mabar santai, latihan club, hingga turnamen.</p>
+      </div>
+
+      <div class="gallery-grid" id="galleryGrid">
+        <figure class="gallery-item" data-full="./assets/gallery-twilight.jpg" data-caption="Suasana Sore &amp; Twilight Singaraja Soccerfield">
+          <img src="./assets/gallery-twilight.jpg" alt="Lapangan Mini Soccer Singaraja Soccerfield saat sore hari" loading="lazy" />
+          <figcaption>Lapangan Sore &amp; Twilight</figcaption>
+        </figure>
+        <figure class="gallery-item" data-full="./assets/gallery-day.jpg" data-caption="Rumput Sintetis Standar &amp; Area Bench Sesi Pagi/Siang">
+          <img src="./assets/gallery-day.jpg" alt="Rumput sintetis Mini Soccer Singaraja Soccerfield sesi pagi" loading="lazy" />
+          <figcaption>Rumput Sintetis Pagi &amp; Siang</figcaption>
+        </figure>
+        <figure class="gallery-item" data-full="./assets/gallery-night.jpg" data-caption="Pencahayaan Lampu LED Stadion Terang untuk Sesi Malam">
+          <img src="./assets/gallery-night.jpg" alt="Pertandingan malam lampu LED di Singaraja Soccerfield Bali" loading="lazy" />
+          <figcaption>Sesi Malam Lampu LED</figcaption>
+        </figure>
+      </div>
+
+      <div class="facilities-grid">
+        <div class="facility-card">
+          <span class="fac-icon">🌿</span>
+          <h4>Rumput Sintetis Nyaman</h4>
+          <p>Permukaan empuk, rata, dan terawat untuk mengurangi risiko cedera saat bertanding.</p>
+        </div>
+        <div class="facility-card">
+          <span class="fac-icon">💡</span>
+          <h4>Lampu LED Stadion</h4>
+          <p>Pencahayaan malam terang merata dan bebas silau hingga pukul 24:00 WITA.</p>
+        </div>
+        <div class="facility-card">
+          <span class="fac-icon">🚿</span>
+          <h4>Ruang Ganti &amp; Toilet</h4>
+          <p>Area ruang ganti serta kamar mandi bersih untuk bilas nyaman setelah bermain.</p>
+        </div>
+        <div class="facility-card">
+          <span class="fac-icon">☕</span>
+          <h4>Kantin &amp; Area Santai</h4>
+          <p>Tersedia minuman dingin, kopi, dan area duduk nyaman bagi pemain maupun penonton.</p>
+        </div>
+        <div class="facility-card">
+          <span class="fac-icon">🅿️</span>
+          <h4>Parkir Luas &amp; Aman</h4>
+          <p>Lahan parkir memadai untuk rombongan motor maupun mobil tim Anda.</p>
+        </div>
+        <div class="facility-card">
+          <span class="fac-icon">🔐</span>
+          <h4>Jadwal Real-Time</h4>
+          <p>Cek ketersediaan slot secara transparan langsung dari HP tanpa takut jadwal bentrok.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         SECTION 4: LOKASI & TOMBOL ARAH GOOGLE MAPS
+         ================================================================ -->
+    <section id="lokasi" class="section-block public-only-section">
+      <div class="section-head">
+        <span class="section-eyebrow">LOKASI VENUE</span>
+        <h2>Temukan Kami di Google Maps</h2>
+      </div>
+
+      <div class="location-card">
+        <div class="map-frame-wrap">
+          <iframe
+            title="Peta Lokasi Singaraja Soccerfield"
+            src="https://maps.google.com/maps?q=Singaraja%20Soccerfield%20Buleleng%20Bali&t=&z=15&ie=UTF8&iwloc=&output=embed"
+            loading="lazy"
+            referrerpolicy="no-referrer-when-downgrade"
+            allowfullscreen
+          ></iframe>
+        </div>
+        <div class="location-info">
+          <h3>Singaraja Soccerfield</h3>
+          <p class="loc-meta">📍 Singaraja, Kabupaten Buleleng, Bali</p>
+          <p class="loc-meta">🕒 Buka Setiap Hari: <strong>07:00 – 24:00 WITA</strong></p>
+          <p class="loc-meta">📞 WhatsApp Admin: <a href="https://wa.me/6285137770828" target="_blank" rel="noopener">0851-3777-0828</a></p>
+
+          <div class="location-actions">
+            <a
+              id="btnLocationMaps"
+              class="btn btn-maps-solid"
+              href="https://www.google.com/maps/search/?api=1&query=Singaraja+Soccerfield+Buleleng+Bali"
+              target="_blank"
+              rel="noopener"
+            >
+              🗺️ Petunjuk Arah Google Maps
+            </a>
+            <a
+              class="btn btn-wa-outline"
+              href="https://wa.me/6285137770828?text=Halo%20Admin%20Singaraja%20Soccerfield%2C%20boleh%20share%20lokasi%20lapangan%3F"
+              target="_blank"
+              rel="noopener"
+            >
+              💬 Minta Shareloc via WA
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         SECTION 5: FAQ & FOOTER SEO
+         ================================================================ -->
+    <section id="faq" class="seo-section public-only-section" aria-label="Pertanyaan Umum Singaraja Soccerfield">
       <div class="seo-card">
-        <h2>Booking Lapangan Mini Soccer Singaraja — Singaraja Soccerfield, Bali</h2>
-        <p>
-          <strong>Singaraja Soccerfield</strong> adalah lapangan <strong>Mini Soccer</strong> di Singaraja, Buleleng, Bali dengan jadwal ketersediaan yang diperbarui secara <em>real-time</em>.
-          Untuk melakukan <strong>booking mini soccer Bali / Singaraja</strong>, cukup pilih tanggal, klik jam berwarna <strong>hijau (Tersedia)</strong>, lalu tekan tombol <strong>Booking via WA</strong> agar langsung terhubung ke Admin (<a href="https://wa.me/6285137770828" target="_blank" rel="noopener">0851-3777-0828</a>).
-        </p>
-
+        <h2>Pertanyaan Umum (FAQ) — Booking Mini Soccer Singaraja</h2>
         <div class="faq-list">
           <details>
             <summary>Bagaimana cara booking lapangan di Singaraja Soccerfield?</summary>
-            <p>Pilih tanggal pada strip kalender di atas, tap 1 atau beberapa slot hijau (<strong>Tersedia</strong>), lalu klik <strong>Booking via WA</strong>. Format tanggal dan jam otomatis terisi di pesan WhatsApp.</p>
+            <p>Pilih tanggal pada strip kalender di atas, tap 1 atau beberapa slot hijau (<strong>Tersedia</strong>), lalu klik <strong>Booking via WA</strong>. Format tanggal dan jam otomatis terisi di pesan WhatsApp Admin.</p>
           </details>
           <details>
-            <summary>Jam operasional &amp; lokasi Singaraja Soccerfield?</summary>
-            <p>Buka setiap hari (Senin – Minggu) pukul <strong>07:00 – 24:00 WITA</strong> di Singaraja, Kabupaten Buleleng, Bali.</p>
+            <summary>Berapa tarif sewa per jam di Singaraja Soccerfield?</summary>
+            <p>Sesi Pagi/Siang (07:00–15:00 WITA): <strong>Rp 700.000/jam</strong> (Reguler) atau <strong>Rp 650.000/jam</strong> (Member/Club). Sesi Sore/Malam (16:00–24:00 WITA): <strong>Rp 850.000/jam</strong> (Reguler) atau <strong>Rp 800.000/jam</strong> (Member/Club).</p>
           </details>
           <details>
             <summary>Tidak punya tim untuk main mini soccer di Singaraja?</summary>
-            <p>Langsung gabung ke <a href="https://chat.whatsapp.com/CiBOcKkIlF7IeExHaTKpie?s=sw&p=a&iam=2" target="_blank" rel="noopener">Komunitas WhatsApp Singaraja Soccerfield</a> untuk ikut mabar dan cari lawan tanding.</p>
+            <p>Langsung gabung ke <a href="https://chat.whatsapp.com/CiBOcKkIlF7IeExHaTKpie?s=sw&p=a&iam=2" target="_blank" rel="noopener">Komunitas WhatsApp Singaraja Soccerfield</a> untuk ikut mabar dan cari lawan tanding setiap minggu.</p>
           </details>
         </div>
 
         <footer class="site-footer">
-          © 2026 Singaraja Soccerfield • Booking Mini Soccer Singaraja, Buleleng, Bali • <a href="https://singarajasoccerfield.my.id/">singarajasoccerfield.my.id</a>
+          © 2026 <strong>Singaraja Soccerfield</strong> • Booking Lapangan Mini Soccer Singaraja, Buleleng, Bali • <a href="https://singarajasoccerfield.my.id/">singarajasoccerfield.my.id</a>
         </footer>
       </div>
     </section>
   </main>
 
-  <!-- Sticky Bottom Bar Booking Pelanggan (muncul saat pelanggan memilih 1+ slot hijau) -->
+  <!-- Sticky Bottom Bar Booking Pelanggan -->
   <div id="bookingBar" class="booking-bar hidden">
     <div class="booking-bar-inner">
       <div class="booking-bar-info">
@@ -318,12 +555,21 @@
     </div>
   </div>
 
-  <!-- Tombol WhatsApp Mengambang (seperti referensi) -->
+  <!-- Tombol WhatsApp Mengambang -->
   <a id="fabWa" class="fab-wa" href="#" target="_blank" rel="noopener" aria-label="Hubungi via WhatsApp" title="Tanya Admin via WhatsApp">
     <svg viewBox="0 0 32 32" width="28" height="28" fill="currentColor" aria-hidden="true">
       <path d="M16.01 3C8.83 3 3 8.82 3 16c0 2.3.6 4.54 1.74 6.52L3 29l6.65-1.74A12.95 12.95 0 0 0 16.01 29C23.18 29 29 23.18 29 16S23.18 3 16.01 3zm7.58 18.38c-.32.9-1.85 1.72-2.55 1.82-.66.1-1.5.14-2.42-.15-.56-.18-1.28-.42-2.2-.82-3.87-1.67-6.4-5.58-6.6-5.84-.2-.26-1.58-2.1-1.58-4.01 0-1.91 1-2.85 1.36-3.24.36-.39.78-.49 1.04-.49.26 0 .52 0 .75.01.24.01.56-.09.88.67.32.78 1.1 2.68 1.2 2.88.1.2.16.43.03.69-.13.26-.2.43-.39.66-.2.23-.41.51-.59.68-.2.2-.4.41-.17.8.23.39 1.02 1.68 2.19 2.72 1.5 1.34 2.77 1.76 3.16 1.96.39.2.62.17.85-.1.23-.26.98-1.14 1.24-1.53.26-.39.52-.33.88-.2.36.13 2.28 1.07 2.67 1.27.39.2.65.29.75.46.1.16.1.94-.22 1.84z"/>
     </svg>
   </a>
+
+  <!-- Lightbox Zoom Foto Galeri -->
+  <div id="lightboxModal" class="lightbox-backdrop hidden" role="dialog" aria-modal="true" aria-label="Pratinjau foto lapangan">
+    <button id="btnCloseLightbox" class="lightbox-close" type="button" aria-label="Tutup foto">✕</button>
+    <figure class="lightbox-figure">
+      <img id="lightboxImg" src="" alt="" />
+      <figcaption id="lightboxCaption"></figcaption>
+    </figure>
+  </div>
 
   <!-- Modal Tutup / Edit Jadwal (KHUSUS ADMIN) -->
   <div id="closureModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="closureModalTitle">
@@ -390,7 +636,7 @@
           <button id="btnDeleteClosure" class="btn btn-danger hidden" type="button">Buka Kembali (Hapus)</button>
           <div class="modal-footer-right">
             <button id="btnCancelClosure" class="btn btn-outline" type="button">Batal</button>
-            <button id="btnSubmitClosure" class="btn btn-primary" type="submit">Simpan & Tutup</button>
+            <button id="btnSubmitClosure" class="btn btn-primary" type="submit">Simpan &amp; Tutup</button>
           </div>
         </div>
       </form>
@@ -436,6 +682,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261214g"></script>
+  <script type="module" src="./app.js?v=20261214h"></script>
 </body>
 </html>

@@ -1,34 +1,37 @@
 :root {
-  --bg: #f8fafc;
+  --bg: #f4f7f9;
   --surface: #ffffff;
   --surface-soft: #f1f5f9;
   --border: #e2e8f0;
   --text: #0f172a;
   --muted: #64748b;
 
-  /* Warna Hijau (Tersedia) */
+  /* Brand & Status Colors */
+  --brand-red: #c81e1e;
   --avail-bg: #ecfdf5;
   --avail-border: #34d399;
   --avail-text: #047857;
   --avail-selected-bg: #059669;
   --avail-selected-border: #047857;
 
-  /* Warna Merah (Closed / Booked / Member) */
   --busy-bg: #dc2626;
-  --busy-bg-hover: #b91c1c;
   --busy-border: #b91c1c;
   --busy-soft-bg: #fef2f2;
   --busy-soft-border: #fca5a5;
-  --busy-text: #991b1b;
 
   --wa: #25d366;
   --wa-hover: #1ebe5d;
-  --radius: 14px;
-  --shadow: 0 3px 14px rgba(15, 23, 42, 0.06);
+  --radius: 16px;
+  --shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+  --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.14);
 }
 
 * {
   box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
@@ -36,38 +39,44 @@ body {
   font-family: "Inter", system-ui, -apple-system, sans-serif;
   background: var(--bg);
   color: var(--text);
-  line-height: 1.4;
-  padding-bottom: 96px;
+  line-height: 1.45;
+  padding-bottom: 100px;
 }
 
 .hidden {
   display: none !important;
 }
 
-/* Header Bersih seperti Gelora */
+/* ============================================================================
+   TOPBAR NAVIGASI MODERN
+   ============================================================================ */
 .topbar {
-  background: #ffffff;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
   position: sticky;
   top: 0;
-  z-index: 30;
-  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  z-index: 35;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.05);
 }
 
 .topbar-inner {
-  max-width: 1120px;
+  max-width: 1100px;
   margin: 0 auto;
-  padding: 12px 16px;
+  padding: 10px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
 }
 
 .brand {
   display: flex;
   align-items: center;
   gap: 10px;
+  text-decoration: none;
+  color: inherit;
 }
 
 .brand-logo-img {
@@ -76,13 +85,13 @@ body {
   border-radius: 10px;
   object-fit: cover;
   display: block;
-  box-shadow: 0 2px 8px rgba(185, 28, 28, 0.25);
+  box-shadow: 0 2px 8px rgba(185, 28, 28, 0.24);
   flex-shrink: 0;
 }
 
-.brand h1 {
-  margin: 0;
-  font-size: 1.02rem;
+.brand-title {
+  display: block;
+  font-size: 1rem;
   font-weight: 800;
   letter-spacing: -0.02em;
   color: #0f172a;
@@ -90,15 +99,35 @@ body {
 
 .subtitle {
   margin: 1px 0 0;
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   color: var(--muted);
+}
+
+.top-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.top-nav a {
+  text-decoration: none;
+  color: #334155;
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 7px 12px;
+  border-radius: 999px;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.top-nav a:hover {
+  background: #ecfdf5;
+  color: #047857;
 }
 
 .topbar-actions {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
 }
 
 .badge {
@@ -120,15 +149,8 @@ body {
   font-weight: 700;
   cursor: pointer;
 }
-.btn-admin-toggle:hover {
-  background: #f1f5f9;
-  border-color: #94a3b8;
-}
-.btn-admin-toggle.active {
-  background: #0f172a;
-  border-color: #0f172a;
-  color: #ffffff;
-}
+.btn-admin-toggle:hover { background: #f1f5f9; border-color: #94a3b8; }
+.btn-admin-toggle.active { background: #0f172a; border-color: #0f172a; color: #ffffff; }
 
 .preview-banner {
   background: #fffbeb;
@@ -138,7 +160,7 @@ body {
 }
 
 .preview-banner-inner {
-  max-width: 1120px;
+  max-width: 1100px;
   margin: 0 auto;
   padding: 8px 16px;
   display: flex;
@@ -148,18 +170,188 @@ body {
   flex-wrap: wrap;
 }
 
-.container {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 16px;
+/* ============================================================================
+   HERO BANNER FOTO LAPANGAN
+   ============================================================================ */
+.hero-wrapper {
+  max-width: 1100px;
+  margin: 16px auto 0;
+  padding: 0 16px;
 }
 
-/* Statistik Admin */
+.hero-card {
+  position: relative;
+  border-radius: 22px;
+  overflow: hidden;
+  min-height: 330px;
+  display: flex;
+  align-items: flex-end;
+  box-shadow: var(--shadow-lg);
+  background: #0f172a;
+}
+
+.hero-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.hero-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(15, 23, 42, 0.25) 0%,
+    rgba(15, 23, 42, 0.62) 48%,
+    rgba(15, 23, 42, 0.92) 100%
+  );
+}
+
+.hero-content {
+  position: relative;
+  z-index: 2;
+  padding: 32px 28px 28px;
+  color: #ffffff;
+  max-width: 680px;
+}
+
+.hero-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(8px);
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #ecfdf5;
+  margin-bottom: 12px;
+}
+
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.28);
+}
+
+.hero-content h1 {
+  margin: 0 0 8px;
+  font-size: clamp(1.65rem, 4vw, 2.4rem);
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+}
+
+.hero-desc {
+  margin: 0 0 18px;
+  font-size: 0.92rem;
+  color: #e2e8f0;
+  line-height: 1.55;
+}
+
+.hero-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.btn-hero-primary {
+  background: #10b981;
+  color: #ffffff;
+  text-decoration: none;
+  padding: 11px 18px;
+  border-radius: 12px;
+  font-size: 0.88rem;
+  font-weight: 800;
+  box-shadow: 0 6px 18px rgba(16, 185, 129, 0.35);
+}
+.btn-hero-primary:hover { background: #059669; transform: translateY(-1px); }
+
+.btn-hero-maps {
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+  text-decoration: none;
+  padding: 11px 18px;
+  border-radius: 12px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  backdrop-filter: blur(8px);
+}
+.btn-hero-maps:hover { background: rgba(255, 255, 255, 0.24); }
+
+.hero-highlights {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+/* ============================================================================
+   CONTAINER & SECTION HEADERS
+   ============================================================================ */
+.container {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 20px 16px 16px;
+}
+
+.section-block {
+  margin-bottom: 34px;
+  scroll-margin-top: 76px;
+}
+
+.section-head {
+  text-align: center;
+  margin-bottom: 18px;
+}
+
+.section-eyebrow {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #059669;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  margin-bottom: 6px;
+}
+
+.section-head h2 {
+  margin: 0;
+  font-size: clamp(1.2rem, 2.8vw, 1.55rem);
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.section-desc {
+  margin: 6px auto 0;
+  max-width: 560px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+/* ============================================================================
+   STATISTIK ADMIN
+   ============================================================================ */
 .stats-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
-  margin-bottom: 16px;
+  margin-bottom: 18px;
 }
 
 .stat-card {
@@ -169,21 +361,29 @@ body {
   padding: 14px;
   box-shadow: var(--shadow);
 }
-.stat-label { font-size: 0.75rem; font-weight: 600; color: var(--muted); }
+.stat-label { font-size: 0.74rem; font-weight: 600; color: var(--muted); }
 .stat-value { font-size: 1.55rem; font-weight: 800; margin: 3px 0; }
-.stat-value-sm { font-size: 1.05rem; }
-.stat-note { font-size: 0.73rem; color: var(--muted); }
+.stat-value-sm { font-size: 1.02rem; }
+.stat-note { font-size: 0.72rem; color: var(--muted); }
 .text-red { color: #dc2626; }
 .text-green { color: #059669; }
 
-/* Bar Tanggal Cepat */
+/* ============================================================================
+   DATE BAR & KOMUNITAS BANNER
+   ============================================================================ */
 .date-bar-card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 14px 16px;
   box-shadow: var(--shadow);
-  margin-bottom: 16px;
+  margin: 0 auto 14px;
+  max-width: 780px;
+}
+
+body.is-admin .date-bar-card,
+body.is-admin .community-banner {
+  max-width: none;
 }
 
 .date-bar-top {
@@ -195,17 +395,8 @@ body {
   margin-bottom: 12px;
 }
 
-.date-heading {
-  margin: 0;
-  font-size: 1.02rem;
-  font-weight: 800;
-}
-
-.date-sub {
-  margin: 2px 0 0;
-  font-size: 0.78rem;
-  color: var(--muted);
-}
+.date-heading { margin: 0; font-size: 1.02rem; font-weight: 800; }
+.date-sub { margin: 2px 0 0; font-size: 0.78rem; color: var(--muted); }
 
 .date-picker-btn {
   position: relative;
@@ -252,29 +443,10 @@ body {
   transition: all 0.14s ease;
 }
 .date-chip:hover { border-color: #10b981; background: #ecfdf5; }
-.date-chip.active {
-  background: #059669;
-  border-color: #059669;
-  color: #ffffff;
-}
-.date-chip .dc-day {
-  display: block;
-  font-size: 0.68rem;
-  font-weight: 600;
-  opacity: 0.8;
-}
-.date-chip .dc-num {
-  display: block;
-  font-size: 1rem;
-  font-weight: 800;
-  margin: 1px 0;
-}
-.date-chip .dc-mon {
-  display: block;
-  font-size: 0.66rem;
-  font-weight: 600;
-  opacity: 0.8;
-}
+.date-chip.active { background: #059669; border-color: #059669; color: #ffffff; }
+.date-chip .dc-day { display: block; font-size: 0.67rem; font-weight: 600; opacity: 0.8; }
+.date-chip .dc-num { display: block; font-size: 1rem; font-weight: 800; margin: 1px 0; }
+.date-chip .dc-mon { display: block; font-size: 0.66rem; font-weight: 600; opacity: 0.8; }
 
 .legend-strip {
   display: flex;
@@ -287,19 +459,8 @@ body {
   color: var(--muted);
 }
 
-.legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
-}
-
-.swatch {
-  width: 12px;
-  height: 12px;
-  border-radius: 4px;
-  display: inline-block;
-}
+.legend-item { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.swatch { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
 .swatch-green { background: #10b981; }
 .swatch-red { background: #dc2626; }
 
@@ -309,8 +470,8 @@ body {
   border: 1.5px solid #34d399;
   border-radius: var(--radius);
   padding: 12px 16px;
-  margin: 0 auto 16px;
-  max-width: 640px;
+  margin: 0 auto 14px;
+  max-width: 780px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -326,10 +487,7 @@ body {
   font-size: 0.88rem;
   color: #064e3b;
 }
-
-.community-icon {
-  font-size: 1.2rem;
-}
+.community-icon { font-size: 1.2rem; }
 
 .btn-community {
   background: #25d366;
@@ -342,16 +500,14 @@ body {
   white-space: nowrap;
   box-shadow: 0 3px 10px rgba(37, 211, 102, 0.3);
 }
+.btn-community:hover { background: #1ebe5d; transform: translateY(-1px); }
 
-.btn-community:hover {
-  background: #1ebe5d;
-  transform: translateY(-1px);
-}
-
-/* Layout Utama */
+/* ============================================================================
+   LAYOUT & GRID SLOT JADWAL
+   ============================================================================ */
 .main-layout.public-layout {
   display: block;
-  max-width: 640px;
+  max-width: 780px;
   margin: 0 auto;
 }
 
@@ -379,48 +535,34 @@ body {
   flex-wrap: wrap;
 }
 .panel-header h3 { margin: 0; font-size: 0.98rem; font-weight: 800; }
+.admin-hint { font-size: 0.78rem; color: var(--muted); }
 
-.admin-hint {
-  font-size: 0.78rem;
-  color: var(--muted);
-}
-
-/* ============================================================================
-   GRID SLOT PUBLIK — 2 KOLOM BERSIH PERSIS REFERENSI GELORA
-   ============================================================================ */
+/* Grid Slot Publik — 2 kolom di HP, 3 kolom di desktop */
 .slots-grid-public {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 11px;
 }
 
 .tile-public {
   border-radius: 14px;
-  padding: 18px 12px;
+  padding: 16px 10px;
   text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 98px;
+  gap: 6px;
+  min-height: 92px;
   border: 2px solid transparent;
   transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
   user-select: none;
+  font-family: inherit;
 }
 
-.tile-public .tile-time {
-  font-size: 0.98rem;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-}
+.tile-public .tile-time { font-size: 0.95rem; font-weight: 800; letter-spacing: -0.01em; }
+.tile-public .tile-status { font-size: 0.86rem; font-weight: 700; }
 
-.tile-public .tile-status {
-  font-size: 0.9rem;
-  font-weight: 700;
-}
-
-/* Hijau = Tersedia (bisa diklik pelanggan) */
 .tile-public.tile-available {
   background: var(--avail-bg);
   border-color: var(--avail-border);
@@ -428,29 +570,17 @@ body {
   cursor: pointer;
   box-shadow: 0 2px 8px rgba(16, 185, 129, 0.1);
 }
+.tile-public.tile-available .tile-status { color: var(--avail-text); }
+.tile-public.tile-available:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(16, 185, 129, 0.2); }
 
-.tile-public.tile-available .tile-status {
-  color: var(--avail-text);
-}
-
-.tile-public.tile-available:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.2);
-}
-
-/* Hijau Terpilih */
 .tile-public.tile-available.tile-selected {
   background: var(--avail-selected-bg);
   border-color: var(--avail-selected-border);
   color: #ffffff;
   box-shadow: 0 8px 18px rgba(5, 150, 105, 0.3);
 }
+.tile-public.tile-available.tile-selected .tile-status { color: #ecfdf5; }
 
-.tile-public.tile-available.tile-selected .tile-status {
-  color: #ecfdf5;
-}
-
-/* Merah = Closed / Booked / Member (terkunci di mode publik) */
 .tile-public.tile-busy {
   background: var(--busy-bg);
   border-color: var(--busy-border);
@@ -458,14 +588,9 @@ body {
   cursor: not-allowed;
   box-shadow: 0 2px 8px rgba(220, 38, 38, 0.18);
 }
+.tile-public.tile-busy .tile-status { color: #fee2e2; }
 
-.tile-public.tile-busy .tile-status {
-  color: #fee2e2;
-}
-
-/* ============================================================================
-   GRID SLOT ADMIN — TETAP HIJAU / MERAH TAPI DENGAN DETAIL LENGKAP
-   ============================================================================ */
+/* Grid Slot Admin */
 .slots-grid-admin {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
@@ -483,84 +608,321 @@ body {
   transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 
-.slot-admin.admin-available {
-  background: var(--avail-bg);
-  border-color: var(--avail-border);
-  cursor: pointer;
-}
-.slot-admin.admin-available:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 14px rgba(16, 185, 129, 0.16);
-}
+.slot-admin.admin-available { background: var(--avail-bg); border-color: var(--avail-border); cursor: pointer; }
+.slot-admin.admin-available:hover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(16, 185, 129, 0.16); }
+.slot-admin.admin-busy { background: var(--busy-soft-bg); border-color: var(--busy-soft-border); }
+.slot-admin.admin-closed { background: #fef2f2; border-color: #f87171; cursor: pointer; }
+.slot-admin.admin-closed:hover { border-color: #dc2626; box-shadow: 0 4px 12px rgba(220, 38, 38, 0.14); }
 
-.slot-admin.admin-busy {
-  background: var(--busy-soft-bg);
-  border-color: var(--busy-soft-border);
-}
-
-.slot-admin.admin-closed {
-  background: #fef2f2;
-  border-color: #f87171;
-  cursor: pointer;
-}
-.slot-admin.admin-closed:hover {
-  border-color: #dc2626;
-  box-shadow: 0 4px 12px rgba(220, 38, 38, 0.14);
-}
-
-.slot-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.slot-time {
-  font-size: 0.94rem;
-  font-weight: 800;
-}
-
-.slot-tag {
-  font-size: 0.68rem;
-  font-weight: 700;
-  padding: 3px 8px;
-  border-radius: 999px;
-}
+.slot-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.slot-time { font-size: 0.94rem; font-weight: 800; }
+.slot-tag { font-size: 0.68rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; }
 .tag-green { background: #10b981; color: #ffffff; }
 .tag-red { background: #dc2626; color: #ffffff; }
 .tag-red-outline { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+.slot-title { font-size: 0.9rem; font-weight: 700; color: var(--text); }
+.slot-meta { font-size: 0.76rem; color: #475569; display: flex; flex-direction: column; gap: 2px; }
+.slot-actions { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 2px; }
+.wa-link { font-size: 0.75rem; font-weight: 700; color: #15803d; text-decoration: none; }
+.wa-link:hover { text-decoration: underline; }
 
-.slot-title {
-  font-size: 0.9rem;
-  font-weight: 700;
-  color: var(--text);
+/* ============================================================================
+   DAFTAR HARGA PER JAM
+   ============================================================================ */
+.pricing-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  max-width: 860px;
+  margin: 0 auto;
 }
 
-.slot-meta {
-  font-size: 0.76rem;
-  color: #475569;
+.price-card {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: 18px;
+  padding: 22px;
+  box-shadow: var(--shadow);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 14px;
 }
 
-.slot-actions {
+.price-card-featured {
+  border-color: #10b981;
+  box-shadow: 0 10px 28px rgba(16, 185, 129, 0.12);
+}
+
+.price-badge {
+  align-self: flex-start;
+  font-size: 0.74rem;
+  font-weight: 800;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.price-badge-hot {
+  background: #0f172a;
+  color: #ffffff;
+}
+
+.price-card h3 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+
+.price-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.price-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  margin-top: 2px;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid var(--border);
 }
 
-.wa-link {
-  font-size: 0.75rem;
+.price-row-highlight {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+}
+
+.price-tier {
+  display: block;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.price-sub {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.price-amount {
+  font-size: 1.05rem;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.price-amount span {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.price-perks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: #475569;
+}
+
+.btn-price {
+  margin-top: auto;
+  text-align: center;
+  text-decoration: none;
+  background: #f1f5f9;
+  color: #0f172a;
+  padding: 11px 16px;
+  border-radius: 12px;
+  font-size: 0.84rem;
+  font-weight: 800;
+}
+.btn-price:hover { background: #e2e8f0; }
+
+.btn-price-primary {
+  background: #059669;
+  color: #ffffff;
+}
+.btn-price-primary:hover { background: #047857; }
+
+/* ============================================================================
+   GALERI LAPANGAN & FASILITAS
+   ============================================================================ */
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.gallery-item {
+  margin: 0;
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #0f172a;
+  aspect-ratio: 4 / 3;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+}
+
+.gallery-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.3s ease;
+}
+
+.gallery-item:hover img {
+  transform: scale(1.05);
+}
+
+.gallery-item figcaption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 24px 12px 10px;
+  background: linear-gradient(180deg, transparent 0%, rgba(15, 23, 42, 0.84) 100%);
+  color: #ffffff;
+  font-size: 0.8rem;
   font-weight: 700;
-  color: #15803d;
+}
+
+.facilities-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.facility-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  box-shadow: var(--shadow);
+}
+
+.fac-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: #ecfdf5;
+  font-size: 1.2rem;
+  margin-bottom: 8px;
+}
+
+.facility-card h4 {
+  margin: 0 0 4px;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.facility-card p {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+/* ============================================================================
+   LOKASI & PETA GOOGLE MAPS
+   ============================================================================ */
+.location-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+}
+
+.map-frame-wrap {
+  min-height: 270px;
+  background: #e2e8f0;
+}
+
+.map-frame-wrap iframe {
+  width: 100%;
+  height: 100%;
+  min-height: 270px;
+  border: 0;
+  display: block;
+}
+
+.location-info {
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+
+.location-info h3 {
+  margin: 0 0 4px;
+  font-size: 1.15rem;
+  font-weight: 900;
+}
+
+.loc-meta {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #334155;
+}
+
+.loc-meta a {
+  color: #059669;
+  font-weight: 700;
   text-decoration: none;
 }
-.wa-link:hover { text-decoration: underline; }
 
-/* Kalender Bulanan (Admin) */
+.location-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 12px;
+}
+
+.btn-maps-solid {
+  background: #1d4ed8;
+  color: #ffffff;
+  text-decoration: none;
+  text-align: center;
+  padding: 11px 16px;
+  border-radius: 12px;
+  font-size: 0.85rem;
+  font-weight: 800;
+  box-shadow: 0 4px 14px rgba(29, 78, 216, 0.25);
+}
+.btn-maps-solid:hover { background: #1e40af; }
+
+.btn-wa-outline {
+  background: #ecfdf5;
+  border: 1.5px solid #34d399;
+  color: #047857;
+  text-decoration: none;
+  text-align: center;
+  padding: 10px 16px;
+  border-radius: 12px;
+  font-size: 0.84rem;
+  font-weight: 800;
+}
+.btn-wa-outline:hover { background: #d1fae5; }
+
+/* ============================================================================
+   ADMIN KALENDER & PENCARIAN
+   ============================================================================ */
 .month-nav { display: flex; align-items: center; gap: 8px; }
 .calendar-weekdays {
   display: grid;
@@ -571,11 +933,7 @@ body {
   color: var(--muted);
   margin-bottom: 6px;
 }
-.calendar-days {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 4px;
-}
+.calendar-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 .day-cell {
   border: 1px solid var(--border);
   background: #ffffff;
@@ -595,39 +953,11 @@ body {
 .day-cell.selected { background: #059669; border-color: #059669; color: #ffffff; }
 .day-num { font-size: 0.78rem; font-weight: 700; }
 .day-badges { display: flex; gap: 2px; }
-.mini-pill {
-  font-size: 0.62rem;
-  font-weight: 700;
-  padding: 1px 4px;
-  border-radius: 999px;
-  background: #fee2e2;
-  color: #991b1b;
-}
+.mini-pill { font-size: 0.62rem; font-weight: 700; padding: 1px 4px; border-radius: 999px; background: #fee2e2; color: #991b1b; }
 
-.search-box {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-}
-.search-results {
-  margin-top: 6px;
-  max-height: 220px;
-  overflow-y: auto;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface-soft);
-}
-.search-item {
-  width: 100%;
-  text-align: left;
-  border: none;
-  border-bottom: 1px solid var(--border);
-  background: transparent;
-  padding: 8px 10px;
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 0.78rem;
-}
+.search-box { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.search-results { margin-top: 6px; max-height: 220px; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-soft); }
+.search-item { width: 100%; text-align: left; border: none; border-bottom: 1px solid var(--border); background: transparent; padding: 8px 10px; cursor: pointer; font-family: inherit; font-size: 0.78rem; }
 .search-item:hover { background: #e2e8f0; }
 
 .filter-pills { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -655,78 +985,45 @@ body {
   font-weight: 600;
 }
 
-/* Info & FAQ SEO Section (rapi di bawah jadwal) */
+/* ============================================================================
+   FAQ & FOOTER
+   ============================================================================ */
 .seo-section {
-  max-width: 640px;
-  margin: 22px auto 0;
+  max-width: 860px;
+  margin: 0 auto;
 }
 
 .seo-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 18px 20px;
+  border-radius: 18px;
+  padding: 20px;
   box-shadow: var(--shadow);
   color: #334155;
   font-size: 0.84rem;
 }
 
-.seo-card h2 {
-  margin: 0 0 8px;
-  font-size: 0.96rem;
-  font-weight: 800;
-  color: var(--text);
-}
-
-.seo-card p {
-  margin: 0 0 12px;
-  line-height: 1.55;
-}
-
-.seo-card a {
-  color: #059669;
-  font-weight: 600;
-  text-decoration: none;
-}
+.seo-card h2 { margin: 0 0 12px; font-size: 1rem; font-weight: 800; color: var(--text); }
+.seo-card a { color: #059669; font-weight: 700; text-decoration: none; }
 .seo-card a:hover { text-decoration: underline; }
 
-.faq-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.faq-list details {
-  background: var(--surface-soft);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 10px 12px;
-}
-
-.faq-list summary {
-  cursor: pointer;
-  font-weight: 700;
-  color: var(--text);
-  font-size: 0.82rem;
-}
-
-.faq-list details p {
-  margin: 8px 0 0;
-  font-size: 0.8rem;
-  color: #475569;
-}
+.faq-list { display: flex; flex-direction: column; gap: 8px; }
+.faq-list details { background: var(--surface-soft); border: 1px solid var(--border); border-radius: 10px; padding: 11px 13px; }
+.faq-list summary { cursor: pointer; font-weight: 700; color: var(--text); font-size: 0.83rem; }
+.faq-list details p { margin: 8px 0 0; font-size: 0.8rem; color: #475569; line-height: 1.55; }
 
 .site-footer {
-  margin-top: 14px;
-  padding-top: 12px;
+  margin-top: 16px;
+  padding-top: 14px;
   border-top: 1px solid var(--border);
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   color: var(--muted);
   text-align: center;
 }
 
-/* Sticky Bottom Booking Bar untuk Pelanggan */
+/* ============================================================================
+   STICKY BOOKING BAR, FAB WA & LIGHTBOX
+   ============================================================================ */
 .booking-bar {
   position: fixed;
   left: 0;
@@ -734,12 +1031,12 @@ body {
   bottom: 0;
   background: #0f172a;
   color: #ffffff;
-  z-index: 40;
+  z-index: 45;
   box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.25);
 }
 
 .booking-bar-inner {
-  max-width: 680px;
+  max-width: 780px;
   margin: 0 auto;
   padding: 12px 16px;
   display: flex;
@@ -749,23 +1046,10 @@ body {
   flex-wrap: wrap;
 }
 
-.booking-bar-title {
-  font-size: 0.88rem;
-  font-weight: 800;
-}
+.booking-bar-title { font-size: 0.88rem; font-weight: 800; }
+.booking-bar-detail { font-size: 0.76rem; color: #cbd5e1; }
+.booking-bar-actions { display: flex; align-items: center; gap: 8px; }
 
-.booking-bar-detail {
-  font-size: 0.76rem;
-  color: #cbd5e1;
-}
-
-.booking-bar-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-/* Floating WA Button */
 .fab-wa {
   position: fixed;
   right: 18px;
@@ -778,19 +1062,61 @@ body {
   display: grid;
   place-items: center;
   box-shadow: 0 8px 22px rgba(37, 211, 102, 0.4);
-  z-index: 35;
+  z-index: 40;
   text-decoration: none;
   transition: transform 0.14s ease, bottom 0.18s ease, background 0.14s ease;
 }
-.fab-wa:hover {
-  background: var(--wa-hover);
-  transform: scale(1.06);
-}
-body.has-booking-bar .fab-wa {
-  bottom: 88px;
+.fab-wa:hover { background: var(--wa-hover); transform: scale(1.06); }
+body.has-booking-bar .fab-wa { bottom: 92px; }
+
+.lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.9);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  z-index: 75;
 }
 
-/* Tombol Umum */
+.lightbox-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(15, 23, 42, 0.7);
+  color: #ffffff;
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.lightbox-figure {
+  margin: 0;
+  max-width: 900px;
+  width: 100%;
+  text-align: center;
+}
+
+.lightbox-figure img {
+  max-width: 100%;
+  max-height: 78vh;
+  border-radius: 14px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+}
+
+.lightbox-figure figcaption {
+  margin-top: 10px;
+  color: #e2e8f0;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+/* ============================================================================
+   TOMBOL & MODAL UMUM
+   ============================================================================ */
 .btn {
   border: 1px solid transparent;
   border-radius: 10px;
@@ -814,21 +1140,9 @@ body.has-booking-bar .fab-wa {
 .btn-outline-dark { background: #ffffff; border-color: #d97706; color: #92400e; }
 .btn-danger { background: #dc2626; color: #ffffff; }
 .btn-danger:hover { background: #b91c1c; }
-
-.btn-icon {
-  border: 1px solid var(--border);
-  background: #ffffff;
-  color: var(--text);
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  cursor: pointer;
-  display: grid;
-  place-items: center;
-}
+.btn-icon { border: 1px solid var(--border); background: #ffffff; color: var(--text); width: 30px; height: 30px; border-radius: 8px; cursor: pointer; display: grid; place-items: center; }
 .btn-icon:hover { background: var(--surface-soft); }
 
-/* Modals */
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -838,38 +1152,12 @@ body.has-booking-bar .fab-wa {
   padding: 16px;
   z-index: 60;
 }
-.modal-card {
-  width: 100%;
-  max-width: 480px;
-  background: #ffffff;
-  border-radius: 16px;
-  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.3);
-  overflow: hidden;
-}
+.modal-card { width: 100%; max-width: 480px; background: #ffffff; border-radius: 16px; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.3); overflow: hidden; }
 .modal-card-sm { max-width: 390px; }
-.modal-header {
-  padding: 14px 18px;
-  border-bottom: 1px solid var(--border);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
+.modal-header { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
 .modal-header h3 { margin: 0; font-size: 0.98rem; font-weight: 800; }
-.modal-body {
-  padding: 16px 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  max-height: 82vh;
-  overflow-y: auto;
-}
-.slot-summary-box {
-  background: var(--surface-soft);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 10px 12px;
-  font-size: 0.84rem;
-}
+.modal-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; max-height: 82vh; overflow-y: auto; }
+.slot-summary-box { background: var(--surface-soft); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 0.84rem; }
 .form-row { display: flex; flex-direction: column; gap: 5px; }
 .field-label { font-size: 0.76rem; font-weight: 700; color: #334155; }
 .muted { color: var(--muted); font-size: 0.78rem; }
@@ -887,37 +1175,15 @@ select {
   font-size: 0.86rem;
   font-family: inherit;
 }
-input:focus, select:focus {
-  outline: none;
-  border-color: #059669;
-  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.14);
-}
+input:focus, select:focus { outline: none; border-color: #059669; box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.14); }
 
 .quick-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 3px; }
-.chip {
-  border: 1px solid var(--border);
-  background: var(--surface-soft);
-  border-radius: 999px;
-  padding: 3px 9px;
-  font-size: 0.72rem;
-  font-weight: 600;
-  cursor: pointer;
-  font-family: inherit;
-}
+.chip { border: 1px solid var(--border); background: var(--surface-soft); border-radius: 999px; padding: 3px 9px; font-size: 0.72rem; font-weight: 600; cursor: pointer; font-family: inherit; }
 .chip:hover { border-color: #059669; color: #059669; }
 
 .alert { padding: 10px 12px; border-radius: 10px; font-size: 0.79rem; font-weight: 600; }
 .alert-danger { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; }
-
-.modal-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
-  flex-wrap: wrap;
-}
+.modal-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); flex-wrap: wrap; }
 .modal-footer-right { display: flex; gap: 8px; }
 
 .toast {
@@ -937,16 +1203,29 @@ input:focus, select:focus {
   text-align: center;
 }
 
+/* ============================================================================
+   RESPONSIVE MOBILE
+   ============================================================================ */
 @media (max-width: 900px) {
+  .top-nav { display: none; }
   .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .main-layout.admin-layout { grid-template-columns: 1fr; }
+  .pricing-grid { grid-template-columns: 1fr; }
+  .gallery-grid { grid-template-columns: 1fr; }
+  .facilities-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .location-card { grid-template-columns: 1fr; }
 }
 
-@media (max-width: 540px) {
-  .container { padding: 12px; }
+@media (max-width: 600px) {
+  .hero-wrapper { padding: 0 12px; margin-top: 12px; }
+  .hero-card { min-height: 290px; border-radius: 18px; }
+  .hero-content { padding: 22px 18px 20px; }
+  .hero-desc { font-size: 0.84rem; }
+  .container { padding: 14px 12px; }
   .panel { padding: 12px; }
-  .slots-grid-public { gap: 10px; }
-  .tile-public { padding: 16px 10px; min-height: 92px; }
-  .tile-public .tile-time { font-size: 0.92rem; }
+  .slots-grid-public { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .tile-public { padding: 15px 8px; min-height: 88px; }
+  .tile-public .tile-time { font-size: 0.9rem; }
+  .gallery-grid { grid-template-columns: 1fr; gap: 10px; }
   .booking-bar-inner { padding: 10px 12px; }
 }

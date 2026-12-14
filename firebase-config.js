@@ -25,6 +25,8 @@ export const APP_CONFIG = {
   sportName: "Mini Soccer",
   bookingWaNumber: "085137770828",
   communityWaUrl: "https://chat.whatsapp.com/CiBOcKkIlF7IeExHaTKpie?s=sw&p=a&iam=2",
+  mapsDirectionsUrl: "https://www.google.com/maps/search/?api=1&query=Singaraja+Soccerfield+Buleleng+Bali",
+  addressText: "Singaraja, Kabupaten Buleleng, Bali",
   openHour: 7,   // Jam buka tampilan kalender (07:00)
   closeHour: 23, // Slot terakhir yang ditampilkan (23:00 -> 23:00 - 00:00)
   timezoneLabel: "WITA (UTC+8)",
