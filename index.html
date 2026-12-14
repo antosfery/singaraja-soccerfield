@@ -134,7 +134,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261214u" />
+  <link rel="stylesheet" href="./styles.css?v=20261214v" />
 </head>
 <body class="header-over-hero">
   <!-- ========================================================================
@@ -166,6 +166,9 @@
       <nav class="top-nav" id="publicTopNav" aria-label="Navigasi utama">
         <button type="button" class="nav-link is-active" data-nav="home">Beranda</button>
         <button type="button" class="nav-link" data-nav="schedule">Cek Jadwal</button>
+        <button type="button" class="nav-link hidden" id="navMemberBookings" data-nav="bookings">
+          Booking Saya <span id="navBookingCount" class="nav-count-badge hidden">0</span>
+        </button>
         <a class="nav-link" href="#harga" data-home-jump="#harga">Harga</a>
         <a class="nav-link" href="#fasilitas" data-home-jump="#fasilitas">Fasilitas</a>
         <a class="nav-link" href="#lokasi" data-home-jump="#lokasi">Lokasi</a>
@@ -699,10 +702,44 @@
   </main>
 
   <!-- ========================================================================
+       VIEW 3: DAFTAR BOOKING SAYA (Khusus Member yang sudah Login)
+       ======================================================================== -->
+  <section id="memberBookingsView" class="schedule-view hidden" aria-label="Daftar Booking Member">
+    <div class="container">
+      <div class="schedule-top-bar">
+        <button type="button" class="btn-back" id="btnBackFromBookings">← Kembali ke Beranda</button>
+        <div class="schedule-top-title">
+          <p class="eyebrow-tag">BOOKING SAYA</p>
+          <h2>Daftar Booking Anda</h2>
+          <p class="muted" id="memberBookingsSub" style="margin:4px 0 0;">Menampilkan jadwal booking berdasarkan No HP akun Member Anda.</p>
+        </div>
+      </div>
+
+      <div class="member-bookings-wrap">
+        <div class="member-bookings-summary" id="memberBookingsSummary">
+          <div class="mb-stat-card">
+            <span class="mb-stat-label">Jadwal Aktif</span>
+            <strong class="mb-stat-val" id="mbStatTotal">0</strong>
+          </div>
+          <div class="mb-stat-card">
+            <span class="mb-stat-label">Nomor HP Terdaftar</span>
+            <strong class="mb-stat-val mb-stat-phone" id="mbStatPhone">-</strong>
+          </div>
+          <button type="button" class="btn-lime btn-lime-sm" id="btnMemberBookNew">
+            <span>+ Booking Baru</span>
+          </button>
+        </div>
+
+        <div id="memberBookingsList" class="member-bookings-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
        FLOATING BOTTOM DOCK (MOBILE — Seperti referensi balisepakbumi.com)
        ======================================================================== -->
   <nav id="mobileDock" class="mobile-dock" aria-label="Navigasi bawah">
-    <div class="mobile-dock-pill">
+    <div class="mobile-dock-pill" id="mobileDockPill">
       <button type="button" class="dock-btn is-active" data-nav="home">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"></path>
@@ -717,6 +754,18 @@
           <path d="M3 10h18"></path>
         </svg>
         <span>Cek Jadwal</span>
+      </button>
+      <button type="button" class="dock-btn hidden" id="btnDockBookings" data-nav="bookings">
+        <span class="dock-icon-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
+            <rect x="9" y="3" width="6" height="4" rx="1"></rect>
+            <path d="M9 12h6"></path>
+            <path d="M9 16h6"></path>
+          </svg>
+          <span id="dockBookingCount" class="dock-count-badge hidden">0</span>
+        </span>
+        <span>Booking</span>
       </button>
       <button type="button" class="dock-btn" id="btnDockAdmin">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -993,7 +1042,10 @@
           </div>
 
           <div style="display:flex;flex-direction:column;gap:8px;">
-            <button id="btnMemberGoSchedule" class="btn-lime btn-lime-sm btn-lime-full" type="button">
+            <button id="btnMemberOpenBookings" class="btn-lime btn-lime-sm btn-lime-full" type="button">
+              📋 Lihat Daftar Booking Saya <span id="profileBookingCount"></span>
+            </button>
+            <button id="btnMemberGoSchedule" class="btn btn-outline" type="button">
               📅 Cek Jadwal Lapangan
             </button>
             <button id="btnMemberLogout" class="btn btn-outline" type="button">
@@ -1007,6 +1059,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261214t"></script>
+  <script type="module" src="./app.js?v=20261214v"></script>
 </body>
 </html>

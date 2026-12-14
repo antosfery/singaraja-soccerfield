@@ -1142,7 +1142,7 @@ body.is-admin .schedule-view .community-banner { max-width: none; }
 
 .mobile-dock-pill {
   pointer-events: auto;
-  max-width: 400px;
+  max-width: 420px;
   margin: 0 auto;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -1154,6 +1154,152 @@ body.is-admin .schedule-view .community-banner { max-width: none; }
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.16);
+}
+.mobile-dock-pill.has-4-items { grid-template-columns: repeat(4, 1fr); }
+.dock-icon-wrap { position: relative; display: inline-flex; align-items: center; justify-content: center; }
+.dock-count-badge {
+  position: absolute;
+  top: -5px;
+  right: -10px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #0a0a0a;
+  color: var(--lime);
+  font-size: 0.62rem;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.nav-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  margin-left: 4px;
+  border-radius: 999px;
+  background: #0a0a0a;
+  color: var(--lime);
+  font-size: 0.7rem;
+  font-weight: 900;
+}
+
+/* ============================================================================
+   VIEW 3: DAFTAR BOOKING MEMBER
+   ============================================================================ */
+.member-bookings-wrap {
+  max-width: 780px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.member-bookings-summary {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr auto;
+  gap: 10px;
+  align-items: center;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 14px 16px;
+  box-shadow: var(--shadow);
+}
+.mb-stat-card { display: flex; flex-direction: column; gap: 2px; }
+.mb-stat-label { font-size: 0.72rem; font-weight: 600; color: var(--muted); }
+.mb-stat-val { font-size: 1.25rem; font-weight: 900; color: #000000; }
+.mb-stat-phone { font-size: 0.96rem; word-break: break-all; }
+
+.member-bookings-list { display: flex; flex-direction: column; gap: 12px; }
+.mb-card {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-left: 5px solid var(--lime);
+  border-radius: 16px;
+  padding: 16px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mb-card.mb-card-past { opacity: 0.65; border-left-color: #cbd5e1; }
+.mb-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.mb-card-date { font-size: 0.98rem; font-weight: 900; color: #000000; }
+.mb-card-time { font-size: 0.86rem; font-weight: 700; color: #0284c7; margin-top: 2px; }
+.mb-status-pill {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.mb-status-lunas { background: #dcfce7; color: #166534; }
+.mb-status-dp { background: #fef3c7; color: #92400e; }
+.mb-status-booked { background: #e0f2fe; color: #075985; }
+.mb-status-past { background: #e2e8f0; color: #475569; }
+
+.mb-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 0.8rem;
+  color: #475569;
+}
+.mb-pin-box {
+  background: #0a0a0a;
+  color: #ffffff;
+  border-radius: 12px;
+  padding: 9px 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.8rem;
+}
+.mb-pin-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: var(--lime);
+}
+.mb-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #f1f5f9;
+  flex-wrap: wrap;
+}
+.mb-empty-card {
+  background: #ffffff;
+  border: 1.5px dashed #cbd5e1;
+  border-radius: 18px;
+  padding: 32px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.mb-empty-icon { font-size: 2.2rem; }
+.mb-empty-card h3 { margin: 0; font-size: 1.05rem; font-weight: 900; }
+.mb-empty-card p { margin: 0; font-size: 0.84rem; color: var(--muted); max-width: 420px; }
+
+@media (max-width: 600px) {
+  .member-bookings-summary { grid-template-columns: 1fr 1fr; }
+  .member-bookings-summary .btn-lime { grid-column: 1 / -1; width: 100%; }
 }
 
 .dock-btn {

@@ -77,8 +77,22 @@ const el = {
   memberAvatar: document.getElementById("memberAvatar"),
   memberProfileName: document.getElementById("memberProfileName"),
   memberProfilePhone: document.getElementById("memberProfilePhone"),
+  btnMemberOpenBookings: document.getElementById("btnMemberOpenBookings"),
+  profileBookingCount: document.getElementById("profileBookingCount"),
   btnMemberGoSchedule: document.getElementById("btnMemberGoSchedule"),
   btnMemberLogout: document.getElementById("btnMemberLogout"),
+  navMemberBookings: document.getElementById("navMemberBookings"),
+  navBookingCount: document.getElementById("navBookingCount"),
+  memberBookingsView: document.getElementById("memberBookingsView"),
+  btnBackFromBookings: document.getElementById("btnBackFromBookings"),
+  memberBookingsSub: document.getElementById("memberBookingsSub"),
+  mbStatTotal: document.getElementById("mbStatTotal"),
+  mbStatPhone: document.getElementById("mbStatPhone"),
+  btnMemberBookNew: document.getElementById("btnMemberBookNew"),
+  memberBookingsList: document.getElementById("memberBookingsList"),
+  mobileDockPill: document.getElementById("mobileDockPill"),
+  btnDockBookings: document.getElementById("btnDockBookings"),
+  dockBookingCount: document.getElementById("dockBookingCount"),
   heroSection: document.getElementById("heroSection"),
   adminStatsSection: document.getElementById("adminStatsSection"),
   adminSidebar: document.getElementById("adminSidebar"),
@@ -280,12 +294,22 @@ function runIntroSplash() {
 }
 
 function setActiveView(viewName, scrollToTop = true) {
-  state.activeView = viewName === "schedule" ? "schedule" : "home";
+  if (viewName === "bookings") {
+    if (!state.memberUser || state.adminUser) {
+      openMemberModal("login");
+      return;
+    }
+    state.activeView = "bookings";
+  } else {
+    state.activeView = viewName === "schedule" ? "schedule" : "home";
+  }
   renderHeaderAndVisibility();
   renderCustomerBookingBar();
   if (state.activeView === "schedule") {
     renderQuickDateStrip();
     renderSlotsForSelectedDay();
+  } else if (state.activeView === "bookings") {
+    renderMemberBookings();
   }
   if (scrollToTop) {
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -553,6 +577,7 @@ function renderAll() {
   }
   renderSlotsForSelectedDay();
   renderCustomerBookingBar();
+  renderMemberBookings();
 }
 
 function updateHeaderTransparency() {
@@ -566,12 +591,23 @@ function updateHeaderTransparency() {
 function renderHeaderAndVisibility() {
   const isAdmin = Boolean(state.adminUser);
   const isMember = Boolean(state.memberUser) && !isAdmin;
+  if (!isMember && state.activeView === "bookings") {
+    state.activeView = "home";
+  }
   const showSchedule = isAdmin || state.activeView === "schedule";
+  const showBookings = !isAdmin && isMember && state.activeView === "bookings";
+  const showHome = !showSchedule && !showBookings;
 
   document.body.classList.toggle("is-admin", isAdmin);
-  if (el.homeView) el.homeView.classList.toggle("hidden", showSchedule);
+  document.body.classList.toggle("is-member", isMember);
+  if (el.homeView) el.homeView.classList.toggle("hidden", !showHome);
   if (el.scheduleView) el.scheduleView.classList.toggle("hidden", !showSchedule);
+  if (el.memberBookingsView) el.memberBookingsView.classList.toggle("hidden", !showBookings);
   if (el.scheduleBackBar) el.scheduleBackBar.classList.toggle("hidden", isAdmin);
+
+  if (el.navMemberBookings) el.navMemberBookings.classList.toggle("hidden", !isMember);
+  if (el.btnDockBookings) el.btnDockBookings.classList.toggle("hidden", !isMember);
+  if (el.mobileDockPill) el.mobileDockPill.classList.toggle("has-4-items", isMember);
 
   el.adminStatsSection.classList.toggle("hidden", !isAdmin);
   el.adminSidebar.classList.toggle("hidden", !isAdmin);
@@ -600,12 +636,13 @@ function renderHeaderAndVisibility() {
         : "Login";
   }
   if (el.btnDockAdmin) {
-    el.btnDockAdmin.classList.toggle("is-active", isMember);
+    el.btnDockAdmin.classList.toggle("is-active", false);
   }
 
   // Sinkronkan status aktif navigasi atas & bottom dock
+  const activeNavKey = showBookings ? "bookings" : showSchedule ? "schedule" : "home";
   document.querySelectorAll("[data-nav]").forEach((btn) => {
-    const isCurrent = btn.dataset.nav === (showSchedule ? "schedule" : "home");
+    const isCurrent = btn.dataset.nav === activeNavKey;
     btn.classList.toggle("is-active", isCurrent);
   });
 
@@ -1850,6 +1887,176 @@ async function handleMemberLogin(ev) {
   }
 }
 
+function getMemberBookings() {
+  if (!state.memberUser || state.adminUser) return [];
+  const myPhone = normalizePhoneDigits(state.memberUser.phone);
+  if (!myPhone) return [];
+
+  const matched = [];
+  const seenSlots = new Set();
+
+  for (const b of state.upcomingMap.values()) {
+    const bPhone = normalizePhoneDigits(b.handphone);
+    if (bPhone && bPhone === myPhone) {
+      const hourInt = parseInt(String(b.time || "0").split(":")[0], 10) || 0;
+      seenSlots.add(b.slot_id);
+      matched.push({
+        slot_id: b.slot_id,
+        date: b.date,
+        time: b.time,
+        hour: hourInt,
+        nama: b.fullname || state.memberUser.username,
+        status: b.status || "Booked",
+        status_code: b.status_code || 0,
+        price: Number(b.price || 0),
+        dp: Number(b.dp || 0),
+        repayment: Number(b.repayment || 0),
+        pin_doorlock: b.pin_doorlock || "",
+        booking_code: b.booking_code || "",
+        source: "gosport",
+        keterangan: "",
+        isPast: isSlotPast(b.date, hourInt)
+      });
+    }
+  }
+
+  for (const c of state.manualMap.values()) {
+    if (seenSlots.has(c.slot_id)) continue;
+    const cPhone = normalizePhoneDigits(c.no_wa);
+    if (cPhone && cPhone === myPhone) {
+      const hourInt = parseInt(String(c.time || "0").split(":")[0], 10) || 0;
+      seenSlots.add(c.slot_id);
+      const ketLower = String(c.keterangan || "").toLowerCase();
+      let st = "Booked";
+      if (ketLower.includes("lunas")) st = "Lunas";
+      else if (ketLower.includes("dp") && !ketLower.includes("non dp")) st = "DP";
+      matched.push({
+        slot_id: c.slot_id,
+        date: c.date,
+        time: c.time,
+        hour: hourInt,
+        nama: c.nama_booking || state.memberUser.username,
+        status: st,
+        status_code: 0,
+        price: Number(c.total_amount || getHourlyRegulerRate(hourInt, c.date)),
+        dp: Number(c.dp_amount || 0),
+        repayment: 0,
+        pin_doorlock: "",
+        booking_code: c.payment_order_id || "",
+        source: "manual",
+        keterangan: c.keterangan || "",
+        isPast: isSlotPast(c.date, hourInt)
+      });
+    }
+  }
+
+  matched.sort((a, b) => {
+    if (a.isPast !== b.isPast) return a.isPast ? 1 : -1;
+    return (a.date + a.time).localeCompare(b.date + b.time);
+  });
+  return matched;
+}
+
+function renderMemberBookings() {
+  const isMember = Boolean(state.memberUser) && !state.adminUser;
+  const items = isMember ? getMemberBookings() : [];
+  const activeItems = items.filter((i) => !i.isPast);
+  const count = activeItems.length;
+
+  if (el.navBookingCount) {
+    el.navBookingCount.textContent = String(count);
+    el.navBookingCount.classList.toggle("hidden", !isMember || count === 0);
+  }
+  if (el.dockBookingCount) {
+    el.dockBookingCount.textContent = String(count);
+    el.dockBookingCount.classList.toggle("hidden", !isMember || count === 0);
+  }
+  if (el.profileBookingCount) {
+    el.profileBookingCount.textContent = count > 0 ? `(${count})` : "";
+  }
+
+  if (!isMember || !el.memberBookingsList) return;
+
+  if (el.memberBookingsSub) {
+    el.memberBookingsSub.textContent = `Akun @${state.memberUser.username} • Menampilkan jadwal terdaftar atas No HP ${state.memberUser.phone}`;
+  }
+  if (el.mbStatTotal) el.mbStatTotal.textContent = `${count} Jam`;
+  if (el.mbStatPhone) el.mbStatPhone.textContent = state.memberUser.phone || "-";
+
+  if (!items.length) {
+    el.memberBookingsList.innerHTML = `
+      <div class="mb-empty-card">
+        <div class="mb-empty-icon">📅</div>
+        <h3>Belum Ada Jadwal Booking Aktif</h3>
+        <p>Belum ditemukan booking atas nomor HP <strong>${escapeHtml(state.memberUser.phone)}</strong>. Pastikan nomor HP akun Member sama dengan nomor yang digunakan saat memesan lapangan.</p>
+        <button type="button" class="btn-lime btn-lime-sm" data-open-schedule>
+          <span>Cek Jadwal &amp; Booking Sekarang</span>
+        </button>
+      </div>
+    `;
+    el.memberBookingsList.querySelectorAll("[data-open-schedule]").forEach((b) => {
+      b.addEventListener("click", () => setActiveView("schedule"));
+    });
+    return;
+  }
+
+  el.memberBookingsList.innerHTML = items.map((item) => {
+    const rangeLabel = formatHourRange(item.hour);
+    const statusUpper = String(item.status || "").toUpperCase();
+    let pillClass = "mb-status-booked";
+    let pillText = item.status || "Booked";
+    if (item.isPast) {
+      pillClass = "mb-status-past";
+      pillText = "Selesai / Lewat";
+    } else if (statusUpper.includes("LUNAS") || statusUpper === "PAID" || statusUpper === "FULL") {
+      pillClass = "mb-status-lunas";
+      pillText = "✓ Lunas";
+    } else if (statusUpper === "DP" || item.status_code === 2) {
+      pillClass = "mb-status-dp";
+      pillText = "DP Terbayar";
+    }
+
+    const waText =
+      `Halo Admin ${APP_CONFIG.arenaName}, saya Member @${state.memberUser.username} (${state.memberUser.phone}) ingin konfirmasi booking saya:\n` +
+      `- Tanggal: ${formatDateLong(item.date)}\n` +
+      `- Jam: ${rangeLabel}\n` +
+      (item.booking_code ? `- Kode: ${item.booking_code}\n` : "") +
+      `Terima kasih.`;
+    const waHref = buildWaUrl(APP_CONFIG.bookingWaNumber, waText);
+
+    const metaBits = [
+      `<span>👤 <strong>${escapeHtml(item.nama)}</strong></span>`,
+      item.price ? `<span>💰 Tarif: <strong>${formatRp(item.price)}</strong></span>` : "",
+      item.dp ? `<span>DP: ${formatRp(item.dp)}${item.repayment ? ` • Sisa: ${formatRp(item.repayment)}` : ""}</span>` : "",
+      item.booking_code ? `<span>Kode: <code>${escapeHtml(item.booking_code)}</code></span>` : "",
+      item.keterangan ? `<span>Catatan: ${escapeHtml(item.keterangan)}</span>` : ""
+    ].filter(Boolean).join("");
+
+    return `
+      <article class="mb-card ${item.isPast ? "mb-card-past" : ""}">
+        <div class="mb-card-head">
+          <div>
+            <div class="mb-card-date">${formatDateLong(item.date)}</div>
+            <div class="mb-card-time">🕒 ${rangeLabel} WITA</div>
+          </div>
+          <span class="mb-status-pill ${pillClass}">${escapeHtml(pillText)}</span>
+        </div>
+        <div class="mb-card-meta">${metaBits}</div>
+        ${item.pin_doorlock ? `
+          <div class="mb-pin-box">
+            <span>🔑 PIN Akses Pintu Lapangan</span>
+            <span class="mb-pin-code">${escapeHtml(item.pin_doorlock)}</span>
+          </div>
+        ` : ""}
+        <div class="mb-card-footer">
+          <span class="muted">Singaraja Soccerfield • Mini Soccer</span>
+          <a class="wa-link" href="${waHref}" target="_blank" rel="noopener">💬 Hubungi Admin WA</a>
+        </div>
+      </article>
+    `;
+  }).join("");
+}
+
 async function handleMemberLogout() {
   state.memberUser = null;
   localStorage.removeItem(DEMO_MEMBER_SESSION_KEY);
@@ -2079,6 +2286,18 @@ function bindUIEvents() {
   if (el.memberRegisterForm) el.memberRegisterForm.addEventListener("submit", handleMemberRegister);
   if (el.memberLoginForm) el.memberLoginForm.addEventListener("submit", handleMemberLogin);
   if (el.btnMemberLogout) el.btnMemberLogout.addEventListener("click", handleMemberLogout);
+  if (el.btnMemberOpenBookings) {
+    el.btnMemberOpenBookings.addEventListener("click", () => {
+      closeMemberModal();
+      setActiveView("bookings");
+    });
+  }
+  if (el.btnBackFromBookings) {
+    el.btnBackFromBookings.addEventListener("click", () => setActiveView("home"));
+  }
+  if (el.btnMemberBookNew) {
+    el.btnMemberBookNew.addEventListener("click", () => setActiveView("schedule"));
+  }
   if (el.btnMemberGoSchedule) {
     el.btnMemberGoSchedule.addEventListener("click", () => {
       closeMemberModal();
