@@ -1360,10 +1360,17 @@ body.has-booking-bar .mobile-dock { display: none !important; }
 
 /* Sticky Booking Bar & FAB WA */
 .booking-bar { position: fixed; left: 0; right: 0; bottom: 0; background: #000000; color: #ffffff; z-index: 48; box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.28); }
-.booking-bar-inner { max-width: 780px; margin: 0 auto; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.booking-bar-title { font-size: 0.88rem; font-weight: 800; }
-.booking-bar-detail { font-size: 0.76rem; color: #d4d4d8; }
-.booking-bar-actions { display: flex; align-items: center; gap: 8px; }
+.booking-bar-inner { max-width: 780px; margin: 0 auto; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.booking-bar-title { font-size: 0.88rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.booking-bar-detail { font-size: 0.76rem; color: #d4d4d8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.booking-bar-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+@media (max-width: 680px) {
+  .booking-bar-inner { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px 14px 14px; }
+  .booking-bar-trigger { width: 100%; overflow: hidden; }
+  .booking-bar-actions { width: 100%; display: grid; grid-template-columns: auto 1fr 1.25fr; gap: 8px; }
+  .booking-bar-actions .btn { padding: 9px 12px; font-size: 0.8rem; justify-content: center; white-space: nowrap; }
+}
 
 .fab-wa {
   position: fixed;
