@@ -1,4 +1,4 @@
-import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js";
+import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261214b";
 
 const HARI_ID = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 const HARI_SHORT = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
@@ -886,8 +886,12 @@ async function handleAdminAuthClick() {
     return;
   }
   try {
-    if (state.useFirebase) {
-      await state.fbModules.auth.signOut(state.auth);
+    if (state.useFirebase && state.auth) {
+      if (state.fbModules?.auth?.signOut) {
+        await state.fbModules.auth.signOut(state.auth);
+      } else if (typeof state.auth.signOut === "function") {
+        await state.auth.signOut();
+      }
     } else {
       localStorage.removeItem(DEMO_ADMIN_KEY);
     }
