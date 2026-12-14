@@ -411,26 +411,22 @@ class GosportCmsSession:
         holder = dd.locator(".rc-virtual-list-holder").first
         holder.wait_for(state="visible", timeout=5000)
         dd.locator(".ant-select-item-option").first.wait_for(state="visible", timeout=5000)
-        box = holder.bounding_box()
-        if not box:
-            raise RuntimeError("Tidak menemukan bounding box dropdown jam.")
-        cx = box["x"] + box["width"] / 2
-        cy = box["y"] + box["height"] / 2
-        target_hour = int(target_time.split(":")[0])
 
-        for _ in range(18):
-            target_opt = dd.locator(".ant-select-item-option").filter(has_text=target_time).first
+        exact_pat = re.compile(rf"^\s*{re.escape(target_time)}\s*$")
+        # Scan mulus dari atas ke bawah dengan scrollTop agar 01:00 s.d. 24:00 selalu ketemu tanpa melompat
+        holder.evaluate("el => { el.scrollTop = 0; }")
+        time.sleep(0.08)
+
+        max_scroll = holder.evaluate("el => Math.max(0, el.scrollHeight - el.clientHeight)") or 1200
+        step_px = 110
+        for pos in list(range(0, int(max_scroll) + step_px, step_px)) + [int(max_scroll)]:
+            holder.evaluate("(el, y) => { el.scrollTop = y; }", pos)
+            time.sleep(0.06)
+            target_opt = dd.locator(".ant-select-item-option").filter(has_text=exact_pat).first
             if target_opt.count() > 0 and target_opt.is_visible():
-                opt_box = target_opt.bounding_box()
-                if opt_box and opt_box["y"] >= box["y"] + 2 and opt_box["y"] + opt_box["height"] <= box["y"] + box["height"] - 2:
-                    target_opt.click()
-                    return
-            visible_texts = dd.locator(".ant-select-item-option").all_inner_texts()
-            first_hour = int((visible_texts[0] if visible_texts else "12:00").split(":")[0])
-            dy = -220 if target_hour <= first_hour else 220
-            self.page.mouse.move(cx, cy)
-            self.page.mouse.wheel(0, dy)
-            time.sleep(0.1)
+                target_opt.scroll_into_view_if_needed()
+                target_opt.click()
+                return
 
         raise RuntimeError(f"Opsi jam tidak ditemukan di dropdown: {target_time}")
 
@@ -447,38 +443,45 @@ class GosportCmsSession:
         modal.wait_for(state="visible", timeout=6000)
         form = self.page.locator("#newInsert")
 
-        # 1. Lapangan / Aktivitas
-        form.locator(".ant-select .ant-select-selector").nth(0).click()
-        dd_lap = self.page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden)").last
-        dd_lap.wait_for(state="visible", timeout=5000)
-        dd_lap.locator(".ant-select-item-option").filter(has_text=aktivitas).first.click()
+        try:
+            # 1. Lapangan / Aktivitas
+            form.locator(".ant-select .ant-select-selector").nth(0).click()
+            dd_lap = self.page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden)").last
+            dd_lap.wait_for(state="visible", timeout=5000)
+            dd_lap.locator(".ant-select-item-option").filter(has_text=aktivitas).first.click()
 
-        # 2. Dari (Tanggal + Jam) & Sampai (Tanggal + Jam)
-        self._select_date(form.locator(".ant-picker input").nth(0), target_date)
-        self._select_time(form.locator(".ant-select .ant-select-selector").nth(1), t_start)
-        self._select_date(form.locator(".ant-picker input").nth(1), target_date)
-        self._select_time(form.locator(".ant-select .ant-select-selector").nth(2), t_end)
+            # 2. Dari (Tanggal + Jam) & Sampai (Tanggal + Jam)
+            self._select_date(form.locator(".ant-picker input").nth(0), target_date)
+            self._select_time(form.locator(".ant-select .ant-select-selector").nth(1), t_start)
+            self._select_date(form.locator(".ant-picker input").nth(1), target_date)
+            self._select_time(form.locator(".ant-select .ant-select-selector").nth(2), t_end)
 
-        # 3. Verifikasi nilai form sebelum klik Simpan
-        v_lap = form.locator(".ant-select").nth(0).locator(".ant-select-selection-item").inner_text().strip()
-        v_dm = form.locator(".ant-picker input").nth(0).input_value().strip()
-        v_jm = form.locator(".ant-select").nth(1).locator(".ant-select-selection-item").inner_text().strip()
-        v_ds = form.locator(".ant-picker input").nth(1).input_value().strip()
-        v_js = form.locator(".ant-select").nth(2).locator(".ant-select-selection-item").inner_text().strip()
+            # 3. Verifikasi nilai form sebelum klik Simpan
+            v_lap = form.locator(".ant-select").nth(0).locator(".ant-select-selection-item").inner_text().strip()
+            v_dm = form.locator(".ant-picker input").nth(0).input_value().strip()
+            v_jm = form.locator(".ant-select").nth(1).locator(".ant-select-selection-item").inner_text().strip()
+            v_ds = form.locator(".ant-picker input").nth(1).input_value().strip()
+            v_js = form.locator(".ant-select").nth(2).locator(".ant-select-selection-item").inner_text().strip()
 
-        if v_lap != aktivitas or v_dm != target_date or v_jm != t_start or v_ds != target_date or v_js != t_end:
+            if v_lap != aktivitas or v_dm != target_date or v_jm != t_start or v_ds != target_date or v_js != t_end:
+                raise RuntimeError(
+                    f"Verifikasi form tidak cocok: lap={v_lap!r}, dari={v_dm} {v_jm}, sampai={v_ds} {v_js}"
+                )
+
+            # 4. Klik Simpan & tunggu modal tertutup
+            modal.get_by_role("button", name=re.compile(r"Simpan", re.I)).first.click()
+            modal.wait_for(state="hidden", timeout=12000)
+            time.sleep(0.5)
+        except Exception:
+            # Tutup modal agar percobaan berikutnya selalu mulai dari halaman bersih
             try:
-                modal.get_by_role("button", name=re.compile(r"Batal|Cancel", re.I)).first.click()
+                self.page.keyboard.press("Escape")
+                time.sleep(0.15)
+                if modal.is_visible():
+                    modal.get_by_role("button", name=re.compile(r"Batal|Cancel", re.I)).first.click()
             except Exception:
                 pass
-            raise RuntimeError(
-                f"Verifikasi form tidak cocok: lap={v_lap!r}, dari={v_dm} {v_jm}, sampai={v_ds} {v_js}"
-            )
-
-        # 4. Klik Simpan & tunggu modal tertutup
-        modal.get_by_role("button", name=re.compile(r"Simpan", re.I)).first.click()
-        modal.wait_for(state="hidden", timeout=12000)
-        time.sleep(0.5)
+            raise
 
 
 def init_firestore(sa_path: Path):
