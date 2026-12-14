@@ -134,7 +134,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261214v" />
+  <link rel="stylesheet" href="./styles.css?v=20261214w" />
 </head>
 <body class="header-over-hero">
   <!-- ========================================================================
@@ -691,6 +691,7 @@
               <button class="pill" data-filter="empty" type="button">Tersedia</button>
               <button class="pill" data-filter="upcoming" type="button">Booked / Member</button>
               <button class="pill" data-filter="manual" type="button">Closed</button>
+              <button id="btnAdminMembers" class="pill pill-members" type="button">👥 Kelola Member</button>
               <button id="btnAdminLogoutAlt" class="pill pill-logout" type="button">🚪 Logout</button>
             </div>
           </div>
@@ -786,6 +787,9 @@
       </div>
       <div class="booking-bar-actions">
         <button id="btnClearSelection" class="btn btn-outline-light" type="button" title="Batalkan pilihan">Reset</button>
+        <button id="btnSpecialBooking" class="btn btn-special-book hidden" type="button">
+          ⚡ Booking Langsung (Tanpa DP)
+        </button>
         <button id="btnBookingOnline" class="btn btn-pay-dp hidden" type="button">
           💳 Booking (DP 50%)
         </button>
@@ -1029,13 +1033,13 @@
             <div class="member-profile-meta">
               <span class="member-profile-name" id="memberProfileName">@member</span>
               <span class="member-profile-phone" id="memberProfilePhone">-</span>
-              <span class="member-badge-pill">★ Member Aktif</span>
+              <span class="member-badge-pill" id="memberBadgePill">★ Member Aktif</span>
             </div>
           </div>
 
-          <div class="member-perks-box">
+          <div class="member-perks-box" id="memberPerksBox">
             <strong>Kemudahan Akun Member:</strong>
-            <ul>
+            <ul id="memberPerksList">
               <li>Booking lapangan jadi lebih cepat, praktis, dan tanpa ribet.</li>
               <li>Username &amp; No HP otomatis terisi saat memesan jadwal tanpa perlu ketik ulang.</li>
             </ul>
@@ -1057,8 +1061,30 @@
     </div>
   </div>
 
+  <!-- Modal Kelola Member (KHUSUS ADMIN: Lihat, Ubah Nama & Jenis Member Special) -->
+  <div id="adminMembersModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="adminMembersTitle">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="adminMembersTitle">👥 Kelola Member (Admin)</h3>
+          <span class="muted" id="adminMembersSummary">Memuat daftar member...</span>
+        </div>
+        <button class="btn-icon" id="btnCloseAdminMembers" type="button" aria-label="Tutup">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="admin-members-toolbar">
+          <input id="adminMemberSearch" type="search" placeholder="Cari nama, username, atau No HP member..." />
+          <button id="btnRefreshAdminMembers" class="btn btn-outline btn-sm" type="button">↻ Refresh</button>
+        </div>
+        <div id="adminMembersError" class="alert alert-danger hidden"></div>
+        <div id="adminMembersList" class="admin-members-list"></div>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261214v"></script>
+  <script type="module" src="./app.js?v=20261214w"></script>
 </body>
 </html>

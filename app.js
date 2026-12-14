@@ -42,7 +42,9 @@ const state = {
   // State modal pembayaran DP 50% (Midtrans Sandbox / Live)
   activePaymentOrder: null,
   payCountdownTimer: null,
-  payPollTimer: null
+  payPollTimer: null,
+  // Daftar member (khusus Admin)
+  adminMembers: []
 };
 
 const el = {
@@ -54,7 +56,15 @@ const el = {
   btnDemoHint: document.getElementById("btnDemoHint"),
   btnExportCsv: document.getElementById("btnExportCsv"),
   btnAdminAuth: document.getElementById("btnAdminAuth"),
+  btnAdminMembers: document.getElementById("btnAdminMembers"),
   btnAdminLogoutAlt: document.getElementById("btnAdminLogoutAlt"),
+  adminMembersModal: document.getElementById("adminMembersModal"),
+  adminMembersSummary: document.getElementById("adminMembersSummary"),
+  btnCloseAdminMembers: document.getElementById("btnCloseAdminMembers"),
+  adminMemberSearch: document.getElementById("adminMemberSearch"),
+  btnRefreshAdminMembers: document.getElementById("btnRefreshAdminMembers"),
+  adminMembersError: document.getElementById("adminMembersError"),
+  adminMembersList: document.getElementById("adminMembersList"),
   memberModal: document.getElementById("memberModal"),
   memberModalTitle: document.getElementById("memberModalTitle"),
   btnCloseMemberModal: document.getElementById("btnCloseMemberModal"),
@@ -77,6 +87,8 @@ const el = {
   memberAvatar: document.getElementById("memberAvatar"),
   memberProfileName: document.getElementById("memberProfileName"),
   memberProfilePhone: document.getElementById("memberProfilePhone"),
+  memberBadgePill: document.getElementById("memberBadgePill"),
+  memberPerksList: document.getElementById("memberPerksList"),
   btnMemberOpenBookings: document.getElementById("btnMemberOpenBookings"),
   profileBookingCount: document.getElementById("profileBookingCount"),
   btnMemberGoSchedule: document.getElementById("btnMemberGoSchedule"),
@@ -136,6 +148,7 @@ const el = {
   bookingBarTitle: document.getElementById("bookingBarTitle"),
   bookingBarDetail: document.getElementById("bookingBarDetail"),
   btnClearSelection: document.getElementById("btnClearSelection"),
+  btnSpecialBooking: document.getElementById("btnSpecialBooking"),
   btnBookingOnline: document.getElementById("btnBookingOnline"),
   btnBookingWa: document.getElementById("btnBookingWa"),
   paymentModal: document.getElementById("paymentModal"),
@@ -421,6 +434,7 @@ async function initFirebaseMode() {
       } else if (user && isMemberEmail(user.email)) {
         state.adminUser = null;
         state.memberUser = parseMemberFromFirebaseUser(user);
+        syncMemberProfileFromServer();
       } else {
         state.adminUser = null;
         state.memberUser = null;
@@ -620,11 +634,15 @@ function renderHeaderAndVisibility() {
   el.mainLayout.classList.toggle("admin-layout", isAdmin);
   el.mainLayout.classList.toggle("public-layout", !isAdmin);
 
-  // Satu tombol terpadu: Login (publik) | @username (Member) | Keluar Admin (Admin)
+  // Satu tombol terpadu: Login (publik) | Nama/@username (Member) | Keluar Admin (Admin)
+  const memberShortLabel = isMember
+    ? (state.memberUser.display_name || `@${state.memberUser.username}`)
+    : "";
+  const isSpecial = isMember && state.memberUser.member_type === "special";
   el.btnAdminAuth.textContent = isAdmin
     ? "🔓 Keluar Admin"
     : isMember
-      ? `👤 @${state.memberUser.username}`
+      ? `${isSpecial ? "⭐" : "👤"} ${memberShortLabel}`
       : "Login";
   el.btnAdminAuth.classList.toggle("is-logged-in", isAdmin || isMember);
   el.btnAdminAuth.classList.toggle("active", isAdmin);
@@ -632,7 +650,7 @@ function renderHeaderAndVisibility() {
     el.dockAdminLabel.textContent = isAdmin
       ? "Keluar"
       : isMember
-        ? `@${state.memberUser.username.slice(0, 8)}`
+        ? memberShortLabel.slice(0, 9)
         : "Login";
   }
   if (el.btnDockAdmin) {
@@ -974,6 +992,10 @@ function isOnlinePaymentEnabled() {
   return host === "localhost" || host === "127.0.0.1";
 }
 
+function isMemberSpecial() {
+  return !state.adminUser && Boolean(state.memberUser) && state.memberUser.member_type === "special";
+}
+
 function renderCustomerBookingBar() {
   const isAdmin = Boolean(state.adminUser);
   if (isAdmin || state.activeView !== "schedule" || state.customerSelectedHours.size === 0) {
@@ -985,12 +1007,20 @@ function renderCustomerBookingBar() {
   const sortedHours = [...state.customerSelectedHours].sort((a, b) => a - b);
   const rangesText = sortedHours.map(formatHourRange).join(", ");
   const showOnlinePay = isOnlinePaymentEnabled();
+  const showSpecialBook = isMemberSpecial();
 
+  if (el.btnSpecialBooking) {
+    el.btnSpecialBooking.classList.toggle("hidden", !showSpecialBook);
+  }
   if (el.btnBookingOnline) {
-    el.btnBookingOnline.classList.toggle("hidden", !showOnlinePay);
+    el.btnBookingOnline.classList.toggle("hidden", !showOnlinePay || showSpecialBook);
   }
 
-  if (showOnlinePay) {
+  if (showSpecialBook) {
+    const { total } = calcSelectedPricing(sortedHours);
+    el.bookingBarTitle.textContent = `⭐ ${sortedHours.length} Jam • Member Special (Tanpa DP)`;
+    el.bookingBarDetail.textContent = `${formatDateLong(state.selectedDate)} (${rangesText}) • Estimasi ${formatRp(total)}`;
+  } else if (showOnlinePay) {
     const { total, dp } = calcSelectedPricing(sortedHours);
     el.bookingBarTitle.textContent = `${sortedHours.length} Jam • DP 50%: ${formatRp(dp)}`;
     el.bookingBarDetail.textContent = `${formatDateLong(state.selectedDate)} (${rangesText}) • Total ${formatRp(total)}`;
@@ -1558,24 +1588,160 @@ function memberSynthEmail(usernameLower) {
   return `u_${usernameLower}@${getMemberDomain()}`;
 }
 
+function getVercelApiBase() {
+  if (APP_CONFIG.paymentApiBaseUrl && APP_CONFIG.paymentApiBaseUrl.trim()) {
+    return APP_CONFIG.paymentApiBaseUrl.trim().replace(/\/+$/, "");
+  }
+  const host = window.location.hostname;
+  if (host === "localhost" || host === "127.0.0.1") {
+    return "https://singaraja-soccerfield.vercel.app";
+  }
+  return "";
+}
+
+async function getCurrentIdToken() {
+  if (!state.useFirebase || !state.auth || !state.auth.currentUser) {
+    throw new Error("Sesi login tidak ditemukan. Silakan login ulang.");
+  }
+  return state.auth.currentUser.getIdToken();
+}
+
 function parseMemberFromFirebaseUser(user) {
   let username = "";
   let phone = "";
+  let displayName = "";
   if (user.displayName) {
     try {
       const parsed = JSON.parse(user.displayName);
       if (parsed && parsed.u) {
         username = String(parsed.u);
         phone = String(parsed.p || "");
+        displayName = String(parsed.n || "");
       }
     } catch {
-      username = String(user.displayName);
+      displayName = String(user.displayName);
     }
   }
   if (!username && user.email) {
     username = user.email.split("@")[0].replace(/^u_/, "");
   }
-  return { uid: user.uid, username: username || "member", phone: phone || "-" };
+  return {
+    uid: user.uid,
+    username: username || "member",
+    display_name: displayName || username || "member",
+    phone: phone || "-",
+    member_type: "regular"
+  };
+}
+
+async function syncMemberProfileFromServer() {
+  if (!state.useFirebase || !state.auth?.currentUser || !state.memberUser) return;
+  try {
+    const token = await getCurrentIdToken();
+    const resp = await fetch(`${getVercelApiBase()}/api/member-profile`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    if (data?.ok && data.profile && state.memberUser) {
+      state.memberUser = {
+        ...state.memberUser,
+        username: data.profile.username || state.memberUser.username,
+        display_name: data.profile.display_name || state.memberUser.display_name,
+        phone: data.profile.phone || state.memberUser.phone,
+        member_type: data.profile.member_type === "special" ? "special" : "regular"
+      };
+      renderAll();
+      if (!el.memberModal.classList.contains("hidden")) {
+        renderMemberModalContent();
+      }
+    }
+  } catch (err) {
+    console.warn("syncMemberProfileFromServer:", err);
+  }
+}
+
+async function handleSpecialInstantBooking() {
+  if (!isMemberSpecial()) {
+    showToast("Fitur Booking Langsung Tanpa DP khusus akun Member Special.");
+    return;
+  }
+  const sortedHours = [...state.customerSelectedHours].sort((a, b) => a - b);
+  if (!sortedHours.length) return;
+
+  for (const h of sortedHours) {
+    const sid = makeSlotId(state.selectedDate, h);
+    if (isSlotPast(state.selectedDate, h)) {
+      state.customerSelectedHours.delete(h);
+      renderAll();
+      showToast(`Jam ${formatHourRange(h)} sudah lewat.`);
+      return;
+    }
+    if (state.upcomingMap.has(sid) || state.manualMap.has(sid)) {
+      state.customerSelectedHours.delete(h);
+      renderAll();
+      showToast(`Jam ${formatHourRange(h)} baru saja terisi.`);
+      return;
+    }
+  }
+
+  const tanggalText = formatDateLong(state.selectedDate);
+  const jamList = sortedHours.map(formatHourRange).join(", ");
+  const okConfirm = confirm(
+    `Konfirmasi Booking Langsung (Member Special - Tanpa DP):\n\n` +
+    `• Nama: ${state.memberUser.display_name || state.memberUser.username}\n` +
+    `• Tanggal: ${tanggalText}\n` +
+    `• Jam: ${jamList} (${sortedHours.length} jam)\n\n` +
+    `Jadwal akan langsung dikunci (Booked) di aplikasi. Lanjutkan?`
+  );
+  if (!okConfirm) return;
+
+  el.btnSpecialBooking.disabled = true;
+  el.btnSpecialBooking.textContent = "⏳ Mengunci jadwal...";
+
+  try {
+    const token = await getCurrentIdToken();
+    const resp = await fetch(`${getVercelApiBase()}/api/special-booking`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        date: state.selectedDate,
+        hours: sortedHours
+      })
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok) {
+      throw new Error(data.error || `Gagal booking (${resp.status})`);
+    }
+
+    // Perbarui UI lokal seketika sambil menunggu onSnapshot Firestore
+    for (const s of data.slots || []) {
+      state.manualMap.set(s.slot_id, {
+        slot_id: s.slot_id,
+        date: s.date,
+        time: s.time,
+        public_label: "Booked",
+        nama_booking: data.member_name || state.memberUser.display_name,
+        no_wa: data.member_phone || state.memberUser.phone,
+        keterangan: `Member Special (Tanpa DP) • @${state.memberUser.username}`,
+        gosport_status: "pending_gosport",
+        total_amount: data.total_amount || 0
+      });
+    }
+    state.customerSelectedHours.clear();
+    saveLiveCache();
+    renderAll();
+    showToast(`✅ Booking Member Special berhasil! ${sortedHours.length} jam langsung terkunci.`);
+    setActiveView("bookings");
+  } catch (err) {
+    showToast("Gagal booking: " + (err.message || err));
+  } finally {
+    el.btnSpecialBooking.disabled = false;
+    el.btnSpecialBooking.textContent = "⚡ Booking Langsung (Tanpa DP)";
+  }
 }
 
 function saveLocalPhoneMap(phoneDigits, usernameLower) {
@@ -1608,12 +1774,32 @@ function switchMemberTab(tab) {
 
 function renderMemberModalContent(defaultTab = "login") {
   if (state.memberUser) {
+    const isSpecial = state.memberUser.member_type === "special";
+    const shownName = state.memberUser.display_name || state.memberUser.username;
     el.memberModalTitle.textContent = "Akun Member Anda";
     el.memberAuthView.classList.add("hidden");
     el.memberProfileView.classList.remove("hidden");
-    el.memberAvatar.textContent = (state.memberUser.username || "M").slice(0, 1).toUpperCase();
-    el.memberProfileName.textContent = `@${state.memberUser.username}`;
+    el.memberAvatar.textContent = (shownName || "M").slice(0, 1).toUpperCase();
+    el.memberProfileName.textContent = shownName !== state.memberUser.username
+      ? `${shownName} (@${state.memberUser.username})`
+      : `@${state.memberUser.username}`;
     el.memberProfilePhone.textContent = `📱 ${state.memberUser.phone || "-"}`;
+
+    if (el.memberBadgePill) {
+      el.memberBadgePill.textContent = isSpecial ? "⭐ Member Special • Tanpa DP" : "★ Member Aktif";
+      el.memberBadgePill.classList.toggle("is-special", isSpecial);
+    }
+    if (el.memberPerksList) {
+      el.memberPerksList.innerHTML = isSpecial
+        ? `
+          <li><strong>⚡ Booking Langsung Tanpa DP:</strong> pilih slot hijau lalu klik <em>Booking Langsung</em> — jadwal otomatis langsung terkunci di aplikasi tanpa ribet.</li>
+          <li>Lihat seluruh riwayat &amp; status jadwal Anda langsung di menu <strong>Booking Saya</strong>.</li>
+        `
+        : `
+          <li>Booking lapangan jadi lebih cepat, praktis, dan tanpa ribet.</li>
+          <li>Username &amp; No HP otomatis terisi saat memesan jadwal tanpa perlu ketik ulang.</li>
+        `;
+    }
   } else {
     el.memberModalTitle.textContent = "Login Singaraja Soccerfield";
     el.memberProfileView.classList.add("hidden");
@@ -1855,6 +2041,7 @@ async function handleMemberLogin(ev) {
       if (state.memberUser.phone && state.memberUser.phone !== "-") {
         saveLocalPhoneMap(state.memberUser.phone, state.memberUser.username);
       }
+      await syncMemberProfileFromServer();
     } else {
       const members = JSON.parse(localStorage.getItem(DEMO_MEMBERS_KEY) || "{}");
       const m = members[usernameLower];
@@ -2075,6 +2262,144 @@ async function handleMemberLogout() {
 }
 
 // ============================================================================
+// KELOLA MEMBER (KHUSUS ADMIN: LIHAT, UBAH NAMA & JENIS MEMBER SPECIAL)
+// ============================================================================
+
+function openAdminMembersModal() {
+  if (!state.adminUser) return;
+  el.adminMembersError.classList.add("hidden");
+  el.adminMemberSearch.value = "";
+  el.adminMembersModal.classList.remove("hidden");
+  loadAdminMembers();
+}
+
+function closeAdminMembersModal() {
+  el.adminMembersModal.classList.add("hidden");
+}
+
+async function loadAdminMembers() {
+  el.adminMembersError.classList.add("hidden");
+  el.adminMembersSummary.textContent = "Memuat daftar member...";
+  el.adminMembersList.innerHTML = `<div class="loading-box">⏳ Mengambil data seluruh member...</div>`;
+
+  try {
+    const token = await getCurrentIdToken();
+    const resp = await fetch(`${getVercelApiBase()}/api/admin-members`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok) {
+      throw new Error(data.error || `Gagal memuat member (${resp.status})`);
+    }
+    state.adminMembers = Array.isArray(data.members) ? data.members : [];
+    renderAdminMembersList();
+  } catch (err) {
+    el.adminMembersSummary.textContent = "Gagal memuat member";
+    el.adminMembersError.textContent = err.message || "Gagal mengambil daftar member.";
+    el.adminMembersError.classList.remove("hidden");
+    el.adminMembersList.innerHTML = "";
+  }
+}
+
+function renderAdminMembersList() {
+  const q = (el.adminMemberSearch?.value || "").trim().toLowerCase();
+  const total = state.adminMembers.length;
+  const specialCount = state.adminMembers.filter((m) => m.member_type === "special").length;
+  el.adminMembersSummary.textContent = `${total} member terdaftar • ${specialCount} Member Special (Tanpa DP)`;
+
+  const filtered = state.adminMembers.filter((m) => {
+    if (!q) return true;
+    return `${m.display_name} ${m.username} ${m.phone} ${m.member_type}`.toLowerCase().includes(q);
+  });
+
+  if (!filtered.length) {
+    el.adminMembersList.innerHTML = `<div class="loading-box">${total === 0 ? "Belum ada member yang mendaftar." : `Tidak ada member cocok dengan "${escapeHtml(q)}".`}</div>`;
+    return;
+  }
+
+  el.adminMembersList.innerHTML = filtered.map((m) => {
+    const isSpec = m.member_type === "special";
+    return `
+      <div class="am-card ${isSpec ? "is-special" : ""}" data-member-uid="${escapeHtml(m.uid)}">
+        <div class="am-head">
+          <span class="am-user-id">@${escapeHtml(m.username)}</span>
+          <span class="am-tier-pill ${isSpec ? "is-special" : ""}">
+            ${isSpec ? "⭐ Member Special (Tanpa DP)" : "Member Reguler"}
+          </span>
+        </div>
+        <div class="am-fields">
+          <div class="am-field">
+            <label>Nama Member</label>
+            <input type="text" data-field="display_name" value="${escapeHtml(m.display_name || m.username)}" placeholder="Nama lengkap / tim" />
+          </div>
+          <div class="am-field">
+            <label>No HP / WA</label>
+            <input type="tel" data-field="phone" value="${escapeHtml(m.phone || "")}" placeholder="08..." />
+          </div>
+          <div class="am-field">
+            <label>Jenis Member</label>
+            <select data-field="member_type">
+              <option value="regular" ${!isSpec ? "selected" : ""}>Member Reguler</option>
+              <option value="special" ${isSpec ? "selected" : ""}>⭐ Member Special (Tanpa DP)</option>
+            </select>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" data-action="save-member">Simpan</button>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+async function handleSaveAdminMember(cardEl, btnEl) {
+  const uid = cardEl.dataset.memberUid;
+  const displayName = cardEl.querySelector('[data-field="display_name"]').value.trim();
+  const phone = cardEl.querySelector('[data-field="phone"]').value.trim();
+  const memberType = cardEl.querySelector('[data-field="member_type"]').value;
+
+  if (displayName.length < 2) {
+    showToast("Nama member minimal 2 karakter.");
+    return;
+  }
+
+  btnEl.disabled = true;
+  btnEl.textContent = "Menyimpan...";
+  el.adminMembersError.classList.add("hidden");
+
+  try {
+    const token = await getCurrentIdToken();
+    const resp = await fetch(`${getVercelApiBase()}/api/admin-members`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        uid,
+        display_name: displayName,
+        phone,
+        member_type: memberType
+      })
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok) {
+      throw new Error(data.error || `Gagal menyimpan (${resp.status})`);
+    }
+
+    const idx = state.adminMembers.findIndex((m) => m.uid === uid);
+    if (idx >= 0 && data.member) {
+      state.adminMembers[idx] = { ...state.adminMembers[idx], ...data.member };
+    }
+    renderAdminMembersList();
+    showToast(`Data member "${displayName}" diperbarui (${memberType === "special" ? "Member Special" : "Reguler"}).`);
+  } catch (err) {
+    el.adminMembersError.textContent = err.message || "Gagal menyimpan perubahan member.";
+    el.adminMembersError.classList.remove("hidden");
+    btnEl.disabled = false;
+    btnEl.textContent = "Simpan";
+  }
+}
+
+// ============================================================================
 // TOMBOL LOGIN TERPADU, PENCARIAN & EXPORT CSV
 // ============================================================================
 
@@ -2238,6 +2563,7 @@ function bindUIEvents() {
   });
 
   el.btnBookingWa.addEventListener("click", handleCustomerBookingWa);
+  if (el.btnSpecialBooking) el.btnSpecialBooking.addEventListener("click", handleSpecialInstantBooking);
   if (el.btnBookingOnline) el.btnBookingOnline.addEventListener("click", openPaymentModal);
   if (el.btnClosePaymentModal) el.btnClosePaymentModal.addEventListener("click", closePaymentModal);
   if (el.btnCancelPayment) el.btnCancelPayment.addEventListener("click", closePaymentModal);
@@ -2272,6 +2598,23 @@ function bindUIEvents() {
   el.btnAdminAuth.addEventListener("click", handleAdminAuthClick);
   if (el.btnAdminLogoutAlt) {
     el.btnAdminLogoutAlt.addEventListener("click", handleAdminAuthClick);
+  }
+  if (el.btnAdminMembers) el.btnAdminMembers.addEventListener("click", openAdminMembersModal);
+  if (el.btnCloseAdminMembers) el.btnCloseAdminMembers.addEventListener("click", closeAdminMembersModal);
+  if (el.adminMembersModal) {
+    el.adminMembersModal.addEventListener("click", (ev) => {
+      if (ev.target === el.adminMembersModal) closeAdminMembersModal();
+    });
+  }
+  if (el.btnRefreshAdminMembers) el.btnRefreshAdminMembers.addEventListener("click", loadAdminMembers);
+  if (el.adminMemberSearch) el.adminMemberSearch.addEventListener("input", renderAdminMembersList);
+  if (el.adminMembersList) {
+    el.adminMembersList.addEventListener("click", (ev) => {
+      const btn = ev.target.closest('[data-action="save-member"]');
+      if (!btn) return;
+      const card = btn.closest("[data-member-uid]");
+      if (card) handleSaveAdminMember(card, btn);
+    });
   }
 
   // Modal Login Terpadu (Member & Admin + Daftar Member)
