@@ -23,6 +23,8 @@ export const firebaseConfig = {
 export const APP_CONFIG = {
   arenaName: "Singaraja Soccerfield",
   sportName: "Mini Soccer",
+  adminEmails: ["antosfery@gmail.com"],
+  memberEmailDomain: "member.singarajasoccerfield.my.id",
   bookingWaNumber: "085137770828",
   communityWaUrl: "https://chat.whatsapp.com/CiBOcKkIlF7IeExHaTKpie?s=sw&p=a&iam=2",
   mapsDirectionsUrl: "https://www.google.com/maps/search/?api=1&query=Singaraja+Soccerfield+Buleleng+Bali",

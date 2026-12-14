@@ -1,4 +1,4 @@
-import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261214k";
+import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261214m";
 
 const HARI_ID = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 const HARI_SHORT = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
@@ -10,6 +10,9 @@ const BULAN_SHORT = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Se
 
 const DEMO_STORAGE_KEY = "gosport_manual_closures_preview_v1";
 const DEMO_ADMIN_KEY = "gosport_demo_admin_logged_in";
+const DEMO_MEMBERS_KEY = "gosport_demo_members_v1";
+const DEMO_MEMBER_SESSION_KEY = "gosport_demo_member_session_v1";
+const MEMBER_PHONE_MAP_KEY = "gosport_member_phone_map_v1";
 const LIVE_CACHE_KEY = "gosport_live_schedule_cache_v1";
 
 const state = {
@@ -18,6 +21,7 @@ const state = {
   auth: null,
   fbModules: null,
   adminUser: null,
+  memberUser: null, // { uid, username, phone }
   activeView: "home", // "home" | "schedule" (jadwal baru muncul setelah klik "Cek Jadwal" atau Admin login)
   isLoading: true,
   loadError: null,
@@ -49,8 +53,36 @@ const el = {
   previewBanner: document.getElementById("previewBanner"),
   btnDemoHint: document.getElementById("btnDemoHint"),
   btnExportCsv: document.getElementById("btnExportCsv"),
+  btnMemberMenu: document.getElementById("btnMemberMenu"),
+  btnDockMember: document.getElementById("btnDockMember"),
+  dockMemberLabel: document.getElementById("dockMemberLabel"),
   btnAdminAuth: document.getElementById("btnAdminAuth"),
   btnAdminLogoutAlt: document.getElementById("btnAdminLogoutAlt"),
+  memberModal: document.getElementById("memberModal"),
+  memberModalTitle: document.getElementById("memberModalTitle"),
+  btnCloseMemberModal: document.getElementById("btnCloseMemberModal"),
+  memberAuthView: document.getElementById("memberAuthView"),
+  memberProfileView: document.getElementById("memberProfileView"),
+  tabMemberRegister: document.getElementById("tabMemberRegister"),
+  tabMemberLogin: document.getElementById("tabMemberLogin"),
+  memberRegisterForm: document.getElementById("memberRegisterForm"),
+  regMemberPhone: document.getElementById("regMemberPhone"),
+  regMemberUsername: document.getElementById("regMemberUsername"),
+  regMemberPassword: document.getElementById("regMemberPassword"),
+  regMemberPasswordConfirm: document.getElementById("regMemberPasswordConfirm"),
+  memberRegError: document.getElementById("memberRegError"),
+  btnSubmitMemberReg: document.getElementById("btnSubmitMemberReg"),
+  memberLoginForm: document.getElementById("memberLoginForm"),
+  loginMemberIdentifier: document.getElementById("loginMemberIdentifier"),
+  loginMemberPassword: document.getElementById("loginMemberPassword"),
+  memberLoginError: document.getElementById("memberLoginError"),
+  btnSubmitMemberLogin: document.getElementById("btnSubmitMemberLogin"),
+  memberAvatar: document.getElementById("memberAvatar"),
+  memberProfileName: document.getElementById("memberProfileName"),
+  memberProfilePhone: document.getElementById("memberProfilePhone"),
+  btnMemberGoSchedule: document.getElementById("btnMemberGoSchedule"),
+  btnMemberLogout: document.getElementById("btnMemberLogout"),
+  heroSection: document.getElementById("heroSection"),
   adminStatsSection: document.getElementById("adminStatsSection"),
   adminSidebar: document.getElementById("adminSidebar"),
   adminFilterBar: document.getElementById("adminFilterBar"),
@@ -360,7 +392,16 @@ async function initFirebaseMode() {
     state.fbModules = { fs: fsMod, auth: authMod };
 
     authMod.onAuthStateChanged(state.auth, (user) => {
-      state.adminUser = user ? { email: user.email || "Admin" } : null;
+      if (user && isAdminEmail(user.email)) {
+        state.adminUser = { email: user.email || "Admin" };
+        state.memberUser = null;
+      } else if (user && isMemberEmail(user.email)) {
+        state.adminUser = null;
+        state.memberUser = parseMemberFromFirebaseUser(user);
+      } else {
+        state.adminUser = null;
+        state.memberUser = null;
+      }
       state.customerSelectedHours.clear();
       renderAll();
     });
@@ -459,6 +500,11 @@ async function initPreviewMode() {
 
   if (localStorage.getItem(DEMO_ADMIN_KEY) === "1") {
     state.adminUser = { email: "Admin (Preview)" };
+  } else {
+    try {
+      const savedMember = JSON.parse(localStorage.getItem(DEMO_MEMBER_SESSION_KEY) || "null");
+      if (savedMember && savedMember.username) state.memberUser = savedMember;
+    } catch {}
   }
 
   try {
@@ -509,8 +555,17 @@ function renderAll() {
   renderCustomerBookingBar();
 }
 
+function updateHeaderTransparency() {
+  const isAdmin = Boolean(state.adminUser);
+  const onHome = !isAdmin && state.activeView === "home";
+  const heroH = el.heroSection ? Math.max(240, el.heroSection.offsetHeight - 96) : 420;
+  const overHero = onHome && window.scrollY < heroH;
+  document.body.classList.toggle("header-over-hero", overHero);
+}
+
 function renderHeaderAndVisibility() {
   const isAdmin = Boolean(state.adminUser);
+  const isMember = Boolean(state.memberUser) && !isAdmin;
   const showSchedule = isAdmin || state.activeView === "schedule";
 
   document.body.classList.toggle("is-admin", isAdmin);
@@ -526,10 +581,22 @@ function renderHeaderAndVisibility() {
   el.previewBanner.classList.toggle("hidden", !(isAdmin && !state.useFirebase));
   if (el.publicTopNav) el.publicTopNav.classList.toggle("hidden", isAdmin);
 
+  if (el.btnMemberMenu) {
+    el.btnMemberMenu.classList.toggle("hidden", isAdmin);
+    el.btnMemberMenu.classList.toggle("is-logged-in", isMember);
+    el.btnMemberMenu.textContent = isMember ? `👤 @${state.memberUser.username}` : "👤 Member";
+  }
+  if (el.dockMemberLabel) {
+    el.dockMemberLabel.textContent = isMember ? `@${state.memberUser.username.slice(0, 8)}` : "Member";
+  }
+  if (el.btnDockMember) {
+    el.btnDockMember.classList.toggle("is-active", isMember);
+  }
+
   el.mainLayout.classList.toggle("admin-layout", isAdmin);
   el.mainLayout.classList.toggle("public-layout", !isAdmin);
 
-  el.btnAdminAuth.textContent = isAdmin ? "🔓 Keluar Admin" : "Masuk";
+  el.btnAdminAuth.textContent = isAdmin ? "🔓 Keluar Admin" : "Admin";
   el.btnAdminAuth.classList.toggle("active", isAdmin);
   if (el.dockAdminLabel) el.dockAdminLabel.textContent = isAdmin ? "Keluar" : "Admin";
 
@@ -541,7 +608,11 @@ function renderHeaderAndVisibility() {
 
   el.headerSub.textContent = isAdmin
     ? `Mode Admin (${state.adminUser.email})`
-    : `${APP_CONFIG.sportName} • Singaraja, Bali`;
+    : isMember
+      ? `Member: @${state.memberUser.username}`
+      : `${APP_CONFIG.sportName} • Singaraja, Bali`;
+
+  updateHeaderTransparency();
 
   if (state.syncMeta && state.syncMeta.last_sync_at) {
     const ts = state.syncMeta.last_sync_at.replace("T", " ").slice(0, 16);
@@ -865,8 +936,12 @@ function handleCustomerBookingWa() {
 
   const tanggalText = formatDateLong(state.selectedDate);
   const jamList = sortedHours.map(formatHourRange).join(", ");
+  const memberLine = state.memberUser
+    ? `- Member: @${state.memberUser.username} (${state.memberUser.phone})\n`
+    : "";
   const msg =
     `Halo Admin ${APP_CONFIG.arenaName}, saya mau booking lapangan:\n` +
+    memberLine +
     `- Tanggal: ${tanggalText}\n` +
     `- Jam: ${jamList} (${sortedHours.length} jam)\n\n` +
     `Mohon konfirmasi ketersediaan & pembayarannya. Terima kasih.`;
@@ -1359,6 +1434,326 @@ async function handleDeleteClosure() {
 }
 
 // ============================================================================
+// MEMBER AUTH (DAFTAR CEPAT: NO HP, USERNAME, PASSWORD, ULANGI PASSWORD)
+// ============================================================================
+
+function getMemberDomain() {
+  return (APP_CONFIG.memberEmailDomain || "member.singarajasoccerfield.my.id").toLowerCase();
+}
+
+function isAdminEmail(email) {
+  const e = String(email || "").trim().toLowerCase();
+  if (!e || e.endsWith("@" + getMemberDomain())) return false;
+  const admins = (APP_CONFIG.adminEmails || ["antosfery@gmail.com"]).map((a) => a.toLowerCase());
+  return admins.includes(e);
+}
+
+function isMemberEmail(email) {
+  const e = String(email || "").trim().toLowerCase();
+  return e.endsWith("@" + getMemberDomain());
+}
+
+function normalizePhoneDigits(phone) {
+  const d = String(phone || "").replace(/\D/g, "");
+  if (!d) return "";
+  if (d.startsWith("62")) return "0" + d.slice(2);
+  if (d.startsWith("8")) return "0" + d;
+  return d;
+}
+
+function normalizeUsername(raw) {
+  return String(raw || "").trim().toLowerCase().replace(/\s+/g, "");
+}
+
+function memberSynthEmail(usernameLower) {
+  return `u_${usernameLower}@${getMemberDomain()}`;
+}
+
+function parseMemberFromFirebaseUser(user) {
+  let username = "";
+  let phone = "";
+  if (user.displayName) {
+    try {
+      const parsed = JSON.parse(user.displayName);
+      if (parsed && parsed.u) {
+        username = String(parsed.u);
+        phone = String(parsed.p || "");
+      }
+    } catch {
+      username = String(user.displayName);
+    }
+  }
+  if (!username && user.email) {
+    username = user.email.split("@")[0].replace(/^u_/, "");
+  }
+  return { uid: user.uid, username: username || "member", phone: phone || "-" };
+}
+
+function saveLocalPhoneMap(phoneDigits, usernameLower) {
+  if (!phoneDigits || !usernameLower) return;
+  try {
+    const map = JSON.parse(localStorage.getItem(MEMBER_PHONE_MAP_KEY) || "{}");
+    map[phoneDigits] = usernameLower;
+    localStorage.setItem(MEMBER_PHONE_MAP_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+function lookupLocalPhoneMap(phoneDigits) {
+  try {
+    const map = JSON.parse(localStorage.getItem(MEMBER_PHONE_MAP_KEY) || "{}");
+    return map[phoneDigits] || null;
+  } catch {
+    return null;
+  }
+}
+
+function switchMemberTab(tab) {
+  const isReg = tab !== "login";
+  el.tabMemberRegister.classList.toggle("is-active", isReg);
+  el.tabMemberLogin.classList.toggle("is-active", !isReg);
+  el.memberRegisterForm.classList.toggle("hidden", !isReg);
+  el.memberLoginForm.classList.toggle("hidden", isReg);
+  el.memberRegError.classList.add("hidden");
+  el.memberLoginError.classList.add("hidden");
+}
+
+function renderMemberModalContent(defaultTab = "register") {
+  if (state.memberUser) {
+    el.memberModalTitle.textContent = "Akun Member Anda";
+    el.memberAuthView.classList.add("hidden");
+    el.memberProfileView.classList.remove("hidden");
+    el.memberAvatar.textContent = (state.memberUser.username || "M").slice(0, 1).toUpperCase();
+    el.memberProfileName.textContent = `@${state.memberUser.username}`;
+    el.memberProfilePhone.textContent = `📱 ${state.memberUser.phone || "-"}`;
+  } else {
+    el.memberModalTitle.textContent = "Member Singaraja Soccerfield";
+    el.memberProfileView.classList.add("hidden");
+    el.memberAuthView.classList.remove("hidden");
+    switchMemberTab(defaultTab);
+  }
+}
+
+function openMemberModal(defaultTab = "register") {
+  if (state.adminUser) {
+    showToast("Keluar dari Mode Admin terlebih dahulu untuk membuka menu Member.");
+    return;
+  }
+  renderMemberModalContent(defaultTab);
+  el.memberModal.classList.remove("hidden");
+}
+
+function closeMemberModal() {
+  el.memberModal.classList.add("hidden");
+}
+
+async function handleMemberRegister(ev) {
+  ev.preventDefault();
+  el.memberRegError.classList.add("hidden");
+
+  const phoneRaw = el.regMemberPhone.value.trim();
+  const phoneDigits = normalizePhoneDigits(phoneRaw);
+  const usernameRaw = el.regMemberUsername.value.trim();
+  const usernameLower = normalizeUsername(usernameRaw);
+  const password = el.regMemberPassword.value;
+  const confirm = el.regMemberPasswordConfirm.value;
+
+  if (phoneDigits.length < 9 || phoneDigits.length > 15) {
+    el.memberRegError.textContent = "Masukkan No HP / WhatsApp yang valid (9–15 digit).";
+    el.memberRegError.classList.remove("hidden");
+    return;
+  }
+  if (!/^[a-z0-9._-]{3,24}$/.test(usernameLower)) {
+    el.memberRegError.textContent = "Username 3–24 karakter, hanya huruf, angka, titik (.), garis bawah (_), atau strip (-).";
+    el.memberRegError.classList.remove("hidden");
+    return;
+  }
+  if (password.length < 6) {
+    el.memberRegError.textContent = "Password minimal 6 karakter.";
+    el.memberRegError.classList.remove("hidden");
+    return;
+  }
+  if (password !== confirm) {
+    el.memberRegError.textContent = "Password dan Ulangi Password tidak sama.";
+    el.memberRegError.classList.remove("hidden");
+    return;
+  }
+
+  el.btnSubmitMemberReg.disabled = true;
+  el.btnSubmitMemberReg.textContent = "Mendaftarkan...";
+
+  try {
+    if (state.useFirebase) {
+      if (!state.fbModules?.auth || !state.auth) {
+        throw new Error("Koneksi sedang memuat, coba 2 detik lagi.");
+      }
+      const { createUserWithEmailAndPassword, updateProfile } = state.fbModules.auth;
+      const synthEmail = memberSynthEmail(usernameLower);
+      const cred = await createUserWithEmailAndPassword(state.auth, synthEmail, password);
+
+      // Simpan username + no HP langsung di profil Firebase Auth (instan, tidak kena limit kuota Firestore!)
+      if (typeof updateProfile === "function") {
+        await updateProfile(cred.user, {
+          displayName: JSON.stringify({ u: usernameLower, p: phoneDigits })
+        });
+      }
+
+      saveLocalPhoneMap(phoneDigits, usernameLower);
+
+      // Best-effort simpan ke Firestore untuk database Member Admin (tidak menghambat pendaftaran jika Firestore sedang sibuk)
+      try {
+        const { doc, setDoc } = state.fbModules.fs;
+        const nowIso = new Date().toISOString();
+        await Promise.all([
+          setDoc(doc(state.db, "members", cred.user.uid), {
+            uid: cred.user.uid,
+            username: usernameLower,
+            phone: phoneDigits,
+            role: "member",
+            created_at: nowIso
+          }),
+          setDoc(doc(state.db, "member_phone_lookup", phoneDigits), {
+            username: usernameLower,
+            updated_at: nowIso
+          })
+        ]);
+      } catch (fsErr) {
+        console.warn("Simpan profil member ke Firestore ditunda:", fsErr);
+      }
+
+      state.memberUser = { uid: cred.user.uid, username: usernameLower, phone: phoneDigits };
+    } else {
+      const members = JSON.parse(localStorage.getItem(DEMO_MEMBERS_KEY) || "{}");
+      if (members[usernameLower]) {
+        throw new Error("Username sudah terdaftar. Silakan pilih username lain.");
+      }
+      members[usernameLower] = { username: usernameLower, phone: phoneDigits, password };
+      localStorage.setItem(DEMO_MEMBERS_KEY, JSON.stringify(members));
+      saveLocalPhoneMap(phoneDigits, usernameLower);
+      state.memberUser = { uid: "demo_" + usernameLower, username: usernameLower, phone: phoneDigits };
+      localStorage.setItem(DEMO_MEMBER_SESSION_KEY, JSON.stringify(state.memberUser));
+    }
+
+    el.memberRegisterForm.reset();
+    renderAll();
+    renderMemberModalContent();
+    showToast(`Selamat datang @${usernameLower}! Akun Member langsung aktif.`);
+  } catch (err) {
+    let msg = err.message || "Gagal mendaftar.";
+    if (err.code === "auth/email-already-in-use") {
+      msg = "Username sudah dipakai member lain. Silakan pilih username lain atau masuk di tab Masuk Member.";
+    } else if (err.code === "auth/weak-password") {
+      msg = "Password terlalu lemah (minimal 6 karakter).";
+    } else if (err.code === "auth/network-request-failed") {
+      msg = "Koneksi internet terputus. Silakan coba lagi.";
+    }
+    el.memberRegError.textContent = msg;
+    el.memberRegError.classList.remove("hidden");
+  } finally {
+    el.btnSubmitMemberReg.disabled = false;
+    el.btnSubmitMemberReg.textContent = "Daftar Member Sekarang";
+  }
+}
+
+async function handleMemberLogin(ev) {
+  ev.preventDefault();
+  el.memberLoginError.classList.add("hidden");
+
+  const rawId = el.loginMemberIdentifier.value.trim();
+  const password = el.loginMemberPassword.value;
+  if (!rawId || !password) {
+    el.memberLoginError.textContent = "Isi Username / No HP dan Password.";
+    el.memberLoginError.classList.remove("hidden");
+    return;
+  }
+
+  el.btnSubmitMemberLogin.disabled = true;
+  el.btnSubmitMemberLogin.textContent = "Memeriksa...";
+
+  try {
+    let usernameLower = normalizeUsername(rawId);
+    const digitsOnly = rawId.replace(/[\s\-+()]/g, "");
+    const looksLikePhone = /^\d{9,15}$/.test(digitsOnly);
+
+    if (looksLikePhone) {
+      const phoneDigits = normalizePhoneDigits(digitsOnly);
+      let mapped = lookupLocalPhoneMap(phoneDigits);
+      if (!mapped && state.useFirebase && state.db && state.fbModules?.fs) {
+        try {
+          const { doc, getDoc } = state.fbModules.fs;
+          const snap = await getDoc(doc(state.db, "member_phone_lookup", phoneDigits));
+          if (snap.exists() && snap.data()?.username) {
+            mapped = snap.data().username;
+            saveLocalPhoneMap(phoneDigits, mapped);
+          }
+        } catch (lookupErr) {
+          console.warn("Phone lookup fallback:", lookupErr);
+        }
+      }
+      if (!mapped) {
+        throw new Error("No HP belum ditemukan di perangkat ini. Coba masuk menggunakan Username Anda.");
+      }
+      usernameLower = mapped;
+    }
+
+    if (state.useFirebase) {
+      if (!state.fbModules?.auth || !state.auth) {
+        throw new Error("Koneksi sedang memuat, coba 2 detik lagi.");
+      }
+      const { signInWithEmailAndPassword } = state.fbModules.auth;
+      const cred = await signInWithEmailAndPassword(state.auth, memberSynthEmail(usernameLower), password);
+      state.memberUser = parseMemberFromFirebaseUser(cred.user);
+      if (state.memberUser.phone && state.memberUser.phone !== "-") {
+        saveLocalPhoneMap(state.memberUser.phone, state.memberUser.username);
+      }
+    } else {
+      const members = JSON.parse(localStorage.getItem(DEMO_MEMBERS_KEY) || "{}");
+      const m = members[usernameLower];
+      if (!m || m.password !== password) {
+        throw new Error("Username / No HP atau Password salah.");
+      }
+      state.memberUser = { uid: "demo_" + usernameLower, username: m.username, phone: m.phone };
+      localStorage.setItem(DEMO_MEMBER_SESSION_KEY, JSON.stringify(state.memberUser));
+    }
+
+    el.memberLoginForm.reset();
+    renderAll();
+    closeMemberModal();
+    showToast(`Berhasil masuk sebagai Member @${state.memberUser.username}.`);
+  } catch (err) {
+    let msg = err.message || "Gagal masuk.";
+    if (
+      err.code === "auth/invalid-credential" ||
+      err.code === "auth/wrong-password" ||
+      err.code === "auth/user-not-found"
+    ) {
+      msg = "Username / No HP atau Password salah.";
+    }
+    el.memberLoginError.textContent = msg;
+    el.memberLoginError.classList.remove("hidden");
+  } finally {
+    el.btnSubmitMemberLogin.disabled = false;
+    el.btnSubmitMemberLogin.textContent = "Masuk Member";
+  }
+}
+
+async function handleMemberLogout() {
+  state.memberUser = null;
+  localStorage.removeItem(DEMO_MEMBER_SESSION_KEY);
+  closeMemberModal();
+  renderAll();
+
+  try {
+    if (state.useFirebase && state.auth) {
+      const signOutPromise = state.fbModules?.auth?.signOut
+        ? state.fbModules.auth.signOut(state.auth)
+        : Promise.resolve();
+      await Promise.race([signOutPromise, new Promise((r) => setTimeout(r, 3000))]);
+    }
+  } catch {}
+  showToast("Berhasil keluar dari akun Member.");
+}
+
+// ============================================================================
 // LOGIN ADMIN, PENCARIAN & EXPORT CSV
 // ============================================================================
 
@@ -1392,8 +1787,14 @@ async function handleAuthSubmit(ev) {
       return;
     }
     try {
+      const emailInput = el.authEmail.value.trim();
+      if (!isAdminEmail(emailInput)) {
+        el.authError.textContent = "Akun ini bukan akun Admin. Untuk member silakan login melalui menu Member.";
+        el.authError.classList.remove("hidden");
+        return;
+      }
       const { signInWithEmailAndPassword } = state.fbModules.auth;
-      await signInWithEmailAndPassword(state.auth, el.authEmail.value.trim(), el.authPassword.value);
+      await signInWithEmailAndPassword(state.auth, emailInput, el.authPassword.value);
       closeAuthModal();
       showToast("Login Admin berhasil.");
     } catch (err) {
@@ -1606,6 +2007,30 @@ function bindUIEvents() {
   el.authForm.addEventListener("submit", handleAuthSubmit);
   el.btnCloseAuthModal.addEventListener("click", closeAuthModal);
   el.btnCancelAuth.addEventListener("click", closeAuthModal);
+
+  // Menu Member (Daftar / Masuk / Profil)
+  if (el.btnMemberMenu) el.btnMemberMenu.addEventListener("click", () => openMemberModal("register"));
+  if (el.btnDockMember) el.btnDockMember.addEventListener("click", () => openMemberModal("register"));
+  if (el.btnCloseMemberModal) el.btnCloseMemberModal.addEventListener("click", closeMemberModal);
+  if (el.memberModal) {
+    el.memberModal.addEventListener("click", (ev) => {
+      if (ev.target === el.memberModal) closeMemberModal();
+    });
+  }
+  if (el.tabMemberRegister) el.tabMemberRegister.addEventListener("click", () => switchMemberTab("register"));
+  if (el.tabMemberLogin) el.tabMemberLogin.addEventListener("click", () => switchMemberTab("login"));
+  if (el.memberRegisterForm) el.memberRegisterForm.addEventListener("submit", handleMemberRegister);
+  if (el.memberLoginForm) el.memberLoginForm.addEventListener("submit", handleMemberLogin);
+  if (el.btnMemberLogout) el.btnMemberLogout.addEventListener("click", handleMemberLogout);
+  if (el.btnMemberGoSchedule) {
+    el.btnMemberGoSchedule.addEventListener("click", () => {
+      closeMemberModal();
+      setActiveView("schedule");
+    });
+  }
+
+  // Header transparan adaptif saat scroll
+  window.addEventListener("scroll", updateHeaderTransparency, { passive: true });
 
   el.searchInput.addEventListener("input", handleSearchInput);
   el.searchResults.addEventListener("click", (ev) => {

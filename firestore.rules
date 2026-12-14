@@ -3,7 +3,14 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     function isAdmin() {
-      return request.auth != null;
+      return request.auth != null
+        && request.auth.token.email == "antosfery@gmail.com";
+    }
+
+    function isMember() {
+      return request.auth != null
+        && request.auth.token.email != null
+        && request.auth.token.email.matches('.*@member\\.singarajasoccerfield\\.my\\.id$');
     }
 
     // Data Booking Upcoming hasil sinkronisasi otomatis GoSport OpenAPI v2.
@@ -39,6 +46,21 @@ service cloud.firestore {
     match /meta/{docId} {
       allow read: if true;
       allow write: if false;
+    }
+
+    // Profil Member (hanya pemilik akun atau Admin yang bisa baca/tulis)
+    match /members/{uid} {
+      allow read: if isAdmin() || (request.auth != null && request.auth.uid == uid);
+      allow create, update: if isAdmin() || (isMember() && request.auth.uid == uid);
+      allow delete: if isAdmin();
+    }
+
+    // Lookup No HP -> username untuk login Member memakai No HP (get satuan saja, tidak bisa list semua)
+    match /member_phone_lookup/{phone} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() || isMember();
+      allow delete: if isAdmin();
     }
   }
 }

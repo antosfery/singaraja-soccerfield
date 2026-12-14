@@ -130,13 +130,13 @@
   </script>
 
   <link rel="preload" as="image" href="./assets/logo-transparent.png?v=20261214l" />
-  <link rel="preload" as="image" href="./assets/hero-field.jpg" />
+  <link rel="preload" as="image" href="./assets/hero-field.jpg?v=20261214m" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261214l" />
+  <link rel="stylesheet" href="./styles.css?v=20261214m" />
 </head>
-<body>
+<body class="header-over-hero">
   <!-- ========================================================================
        SPLASH LOADING SCREEN (Berlogo Transparan Singaraja Soccerfield)
        ======================================================================== -->
@@ -176,8 +176,11 @@
         <button id="btnExportCsv" class="btn btn-outline hidden" type="button" title="Unduh rekap CSV/Excel">
           ⬇ Export
         </button>
+        <button id="btnMemberMenu" class="btn btn-member-toggle" type="button">
+          👤 Member
+        </button>
         <button id="btnAdminAuth" class="btn btn-admin-toggle" type="button">
-          Masuk
+          Admin
         </button>
       </div>
     </div>
@@ -199,7 +202,7 @@
   <div id="homeView" class="home-view">
     <!-- FULL-BLEED EDITORIAL HERO -->
     <section id="heroSection" class="hero-editorial">
-      <img class="hero-bg" src="./assets/hero-field.jpg" alt="Lapangan Mini Soccer Singaraja Soccerfield Bali" />
+      <img class="hero-bg" src="./assets/hero-field.jpg?v=20261214m" alt="Lapangan Mini Soccer Singaraja Soccerfield Bali" />
       <div class="hero-scrim"></div>
       <div class="hero-top-fade"></div>
 
@@ -703,6 +706,15 @@
         </svg>
         <span>Cek Jadwal</span>
       </button>
+      <button type="button" class="dock-btn" id="btnDockMember">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+          <circle cx="9" cy="7" r="4"></circle>
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+          <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+        </svg>
+        <span id="dockMemberLabel">Member</span>
+      </button>
       <button type="button" class="dock-btn" id="btnDockAdmin">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="8" r="5"></circle>
@@ -898,6 +910,98 @@
     </div>
   </div>
 
+  <!-- Modal Member (Daftar / Masuk / Profil Member — Tanpa Verifikasi Sulit) -->
+  <div id="memberModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="memberModalTitle">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <h3 id="memberModalTitle">Member Singaraja Soccerfield</h3>
+        <button class="btn-icon" id="btnCloseMemberModal" type="button" aria-label="Tutup">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- View Auth: Tab Daftar / Masuk -->
+        <div id="memberAuthView">
+          <div class="member-tabs" role="tablist">
+            <button type="button" id="tabMemberRegister" class="member-tab-btn is-active" data-member-tab="register">Daftar Member</button>
+            <button type="button" id="tabMemberLogin" class="member-tab-btn" data-member-tab="login">Masuk Member</button>
+          </div>
+
+          <!-- Form Daftar Member (4 Field Simpel: No HP, Username, Password, Ulangi Password) -->
+          <form id="memberRegisterForm" style="display:flex;flex-direction:column;gap:11px;margin-top:12px;">
+            <div class="member-quick-note">
+              ✨ Daftar cepat tanpa kode OTP &amp; tanpa verifikasi email — langsung aktif!
+            </div>
+            <div class="form-row">
+              <label for="regMemberPhone" class="field-label">No HP / WhatsApp *</label>
+              <input id="regMemberPhone" type="tel" autocomplete="tel" placeholder="Contoh: 081234567890" required />
+            </div>
+            <div class="form-row">
+              <label for="regMemberUsername" class="field-label">Username *</label>
+              <input id="regMemberUsername" type="text" autocomplete="username" placeholder="Contoh: budi_fc (tanpa spasi)" required />
+            </div>
+            <div class="form-row">
+              <label for="regMemberPassword" class="field-label">Password *</label>
+              <input id="regMemberPassword" type="password" autocomplete="new-password" placeholder="Minimal 6 karakter" required />
+            </div>
+            <div class="form-row">
+              <label for="regMemberPasswordConfirm" class="field-label">Ulangi Password *</label>
+              <input id="regMemberPasswordConfirm" type="password" autocomplete="new-password" placeholder="Ketik ulang password" required />
+            </div>
+            <div id="memberRegError" class="alert alert-danger hidden"></div>
+            <button id="btnSubmitMemberReg" class="btn-lime btn-lime-sm btn-lime-full" type="submit">
+              Daftar Member Sekarang
+            </button>
+          </form>
+
+          <!-- Form Masuk Member -->
+          <form id="memberLoginForm" class="hidden" style="display:flex;flex-direction:column;gap:11px;margin-top:12px;">
+            <div class="form-row">
+              <label for="loginMemberIdentifier" class="field-label">Username atau No HP *</label>
+              <input id="loginMemberIdentifier" type="text" autocomplete="username" placeholder="Masukkan username atau No HP" required />
+            </div>
+            <div class="form-row">
+              <label for="loginMemberPassword" class="field-label">Password *</label>
+              <input id="loginMemberPassword" type="password" autocomplete="current-password" placeholder="Masukkan password" required />
+            </div>
+            <div id="memberLoginError" class="alert alert-danger hidden"></div>
+            <button id="btnSubmitMemberLogin" class="btn-lime btn-lime-sm btn-lime-full" type="submit">
+              Masuk Member
+            </button>
+          </form>
+        </div>
+
+        <!-- View Profil Member (setelah login) -->
+        <div id="memberProfileView" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+          <div class="member-profile-card">
+            <div class="member-avatar" id="memberAvatar">M</div>
+            <div class="member-profile-meta">
+              <span class="member-profile-name" id="memberProfileName">@member</span>
+              <span class="member-profile-phone" id="memberProfilePhone">-</span>
+              <span class="member-badge-pill">★ Member Aktif</span>
+            </div>
+          </div>
+
+          <div class="member-perks-box">
+            <strong>Keuntungan Member Singaraja Soccerfield:</strong>
+            <ul>
+              <li>Tarif spesial Club / Member (Pagi Rp 650rb • Sore-Malam Rp 800rb/jam).</li>
+              <li>Booking via WA otomatis menyertakan data Username &amp; No HP Member.</li>
+            </ul>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <button id="btnMemberGoSchedule" class="btn-lime btn-lime-sm btn-lime-full" type="button">
+              📅 Cek Jadwal Lapangan
+            </button>
+            <button id="btnMemberLogout" class="btn btn-outline" type="button">
+              🚪 Keluar dari Akun Member
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal Login Admin -->
   <div id="authModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
     <div class="modal-card modal-card-sm">
@@ -937,6 +1041,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261214k"></script>
+  <script type="module" src="./app.js?v=20261214m"></script>
 </body>
 </html>
