@@ -115,6 +115,9 @@ module.exports = async function handler(req, res) {
     const memberUsername = String(memberData.username || fromAuth.username).trim();
 
     const totalAmount = slots.reduce((sum, s) => sum + s.price, 0);
+    const discountAmount = Math.max(0, Math.min(totalAmount, Number(body.discount_amount || 0)));
+    const finalTotal = Math.max(0, totalAmount - discountAmount);
+    const promoNote = String(body.promo_note || "").trim();
     const nowMs = Date.now();
     const nowIso = nowWita.iso;
 
@@ -150,12 +153,14 @@ module.exports = async function handler(req, res) {
           public_label: "Booked",
           nama_booking: memberName,
           no_wa: memberPhone,
-          keterangan: `Member Special (Tanpa DP) • @${memberUsername}`,
+          keterangan: `Member Special (Tanpa DP) • @${memberUsername}${promoNote ? ` • ${promoNote}` : ""}`,
           aktivitas: "Singaraja Soccerfield - Mini Soccer",
           gosport_status: "pending_gosport",
           source: "member_special_instant",
           member_uid: decoded.uid,
           total_amount: s.price,
+          discount_amount: discountAmount,
+          final_total: finalTotal,
           updated_at: nowIso,
           updated_by: `member_special:${memberUsername}`
         });
@@ -168,6 +173,9 @@ module.exports = async function handler(req, res) {
       member_name: memberName,
       member_phone: memberPhone,
       total_amount: totalAmount,
+      discount_amount: discountAmount,
+      final_total: finalTotal,
+      promo_note: promoNote,
       slots
     });
   } catch (err) {

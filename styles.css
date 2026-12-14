@@ -1157,6 +1157,12 @@ body.is-admin .schedule-view .community-banner { max-width: none; }
 .pill.active { background: #000000; border-color: #000000; color: var(--lime); }
 .pill-members { background: #eff8ff; border-color: #7ac8fb; color: #0369a1; font-weight: 800; }
 .pill-members:hover { background: #0369a1; border-color: #0369a1; color: #ffffff; }
+.pill-promo { background: #faf5ff; border-color: #d8b4fe; color: #7e22ce; font-weight: 800; }
+.pill-promo:hover { background: #7e22ce; border-color: #7e22ce; color: #ffffff; }
+.pill-club { background: #fffbeb; border-color: #fcd34d; color: #b45309; font-weight: 800; }
+.pill-club:hover { background: #b45309; border-color: #b45309; color: #ffffff; }
+.pill-loyalty { background: #ecfdf5; border-color: #6ee7b7; color: #047857; font-weight: 800; }
+.pill-loyalty:hover { background: #047857; border-color: #047857; color: #ffffff; }
 .pill-logout { background: #fef2f2; border-color: #fca5a5; color: #b91c1c; font-weight: 700; }
 .pill-logout:hover { background: #dc2626; border-color: #dc2626; color: #ffffff; }
 
@@ -1632,7 +1638,186 @@ body.has-booking-bar .fab-wa { bottom: 92px; }
 .confirm-total-cap { display: block; font-size: 0.86rem; font-weight: 800; color: #ffffff; }
 .confirm-total-note { display: block; font-size: 0.72rem; color: rgba(255, 255, 255, 0.68); margin-top: 2px; }
 .confirm-total-amount { font-size: 1.3rem; font-weight: 900; color: var(--lime); white-space: nowrap; }
+.confirm-total-strike { font-size: 0.78rem; color: rgba(255, 255, 255, 0.55); text-decoration: line-through; display: block; text-align: right; }
 .confirm-action-stack { display: flex; flex-direction: column; gap: 8px; }
+
+/* Cart Promo / Voucher Box */
+.cart-promo-box {
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 11px 12px;
+}
+.cart-promo-row { display: flex; gap: 8px; align-items: center; }
+.cart-promo-row input { flex: 1; padding: 8px 10px; font-size: 0.82rem; font-weight: 700; }
+.cart-promo-links { margin-top: 6px; }
+.link-mini-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: #0369a1;
+  font-size: 0.75rem;
+  font-weight: 800;
+  cursor: pointer;
+  font-family: inherit;
+  text-decoration: underline;
+}
+.applied-promo-pill {
+  margin-top: 8px;
+  background: #ecfdf5;
+  border: 1px solid #6ee7b7;
+  color: #065f46;
+  border-radius: 10px;
+  padding: 7px 10px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.promo-x-btn {
+  border: none;
+  background: #d1fae5;
+  color: #065f46;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+/* Home Loyalty Banner */
+.loyalty-promo-strip {
+  margin-top: 18px;
+  background: linear-gradient(135deg, #0b1220 0%, #0f172a 60%, #1e293b 100%);
+  color: #ffffff;
+  border-radius: 22px;
+  padding: 22px 24px;
+  border: 1px solid rgba(147, 213, 255, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.loyalty-strip-copy { max-width: 620px; }
+.loyalty-strip-badge {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  background: rgba(147, 213, 255, 0.16);
+  color: var(--lime);
+  border: 1px solid rgba(147, 213, 255, 0.35);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+.loyalty-strip-copy h3 { margin: 8px 0 4px; font-size: 1.15rem; font-weight: 900; }
+.loyalty-strip-copy p { margin: 0; font-size: 0.84rem; color: rgba(255, 255, 255, 0.78); }
+
+/* Digital Stamp Card Visual */
+.stamp-card-visual {
+  background: linear-gradient(145deg, #0b1220 0%, #0a0a0a 65%, #162338 100%);
+  color: #ffffff;
+  border-radius: 18px;
+  padding: 16px;
+  border: 1px solid rgba(147, 213, 255, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.stamp-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.stamp-card-brand { font-size: 0.64rem; font-weight: 900; letter-spacing: 0.14em; color: var(--lime); }
+.stamp-card-owner { font-size: 1.05rem; font-weight: 900; margin-top: 2px; }
+.stamp-card-phone { font-size: 0.78rem; color: rgba(255, 255, 255, 0.72); }
+.stamp-card-badge {
+  background: linear-gradient(135deg, #fde047 0%, #f59e0b 100%);
+  color: #0a0a0a;
+  font-size: 0.7rem;
+  font-weight: 900;
+  padding: 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.stamp-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+.stamp-circle {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2px dashed rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.05);
+  display: grid;
+  place-items: center;
+  font-size: 1.15rem;
+  color: rgba(255, 255, 255, 0.3);
+  font-weight: 900;
+}
+.stamp-circle.is-filled {
+  border-style: solid;
+  border-color: var(--lime);
+  background: rgba(147, 213, 255, 0.22);
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(147, 213, 255, 0.35);
+}
+.stamp-card-foot {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+/* Admin Subforms & Club Dates Panel */
+.admin-subform {
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.admin-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.admin-form-grid input[type="number"],
+.admin-form-grid input[type="date"] {
+  width: 100%; padding: 8px 10px; border-radius: 10px; border: 1px solid #d4d4d8; font-size: 0.84rem; font-family: inherit;
+}
+.club-dates-panel {
+  background: #fffbeb;
+  border: 1.5px solid #fcd34d;
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+.club-dates-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.club-dates-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+.club-date-pill {
+  background: #ffffff;
+  border: 1px solid #fde68a;
+  border-radius: 10px;
+  padding: 7px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.76rem;
+}
+@media (max-width: 600px) {
+  .admin-form-grid, .club-dates-grid { grid-template-columns: 1fr; }
+}
 .btn-pay-dp:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* Modal Payment DP 50% & QRIS */

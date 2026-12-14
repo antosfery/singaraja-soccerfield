@@ -45,8 +45,14 @@ const state = {
   activePaymentOrder: null,
   payCountdownTimer: null,
   payPollTimer: null,
-  // Daftar member (khusus Admin)
-  adminMembers: []
+  // Daftar member, promo, club 1 tahun & loyalty
+  adminMembers: [],
+  adminVouchers: [],
+  adminClubs: [],
+  activeClubId: null,
+  adminLoyaltyCards: [],
+  appliedPromo: null, // { kind: "voucher" | "loyalty", code, label, type, value, maxDiscount, customBenefit, loyaltyPhone }
+  checkedLoyaltyCard: null
 };
 
 const el = {
@@ -61,7 +67,87 @@ const el = {
   headerCartCount: document.getElementById("headerCartCount"),
   btnAdminAuth: document.getElementById("btnAdminAuth"),
   btnAdminMembers: document.getElementById("btnAdminMembers"),
+  btnAdminVouchers: document.getElementById("btnAdminVouchers"),
+  btnAdminClubs: document.getElementById("btnAdminClubs"),
+  btnAdminLoyalty: document.getElementById("btnAdminLoyalty"),
   btnAdminLogoutAlt: document.getElementById("btnAdminLogoutAlt"),
+  btnNavLoyalty: document.getElementById("btnNavLoyalty"),
+  btnHomeOpenLoyalty: document.getElementById("btnHomeOpenLoyalty"),
+  btnMemberOpenLoyalty: document.getElementById("btnMemberOpenLoyalty"),
+  cartVoucherInput: document.getElementById("cartVoucherInput"),
+  btnApplyVoucher: document.getElementById("btnApplyVoucher"),
+  btnUseLoyaltyInCart: document.getElementById("btnUseLoyaltyInCart"),
+  cartAppliedPromo: document.getElementById("cartAppliedPromo"),
+  cartAppliedPromoText: document.getElementById("cartAppliedPromoText"),
+  btnRemovePromo: document.getElementById("btnRemovePromo"),
+  cartPromoError: document.getElementById("cartPromoError"),
+  loyaltyModal: document.getElementById("loyaltyModal"),
+  btnCloseLoyaltyModal: document.getElementById("btnCloseLoyaltyModal"),
+  loyaltyCheckForm: document.getElementById("loyaltyCheckForm"),
+  loyaltyPhoneInput: document.getElementById("loyaltyPhoneInput"),
+  loyaltyPinInput: document.getElementById("loyaltyPinInput"),
+  loyaltyCheckError: document.getElementById("loyaltyCheckError"),
+  btnSubmitLoyaltyCheck: document.getElementById("btnSubmitLoyaltyCheck"),
+  loyaltyCardResult: document.getElementById("loyaltyCardResult"),
+  lcOwnerName: document.getElementById("lcOwnerName"),
+  lcOwnerPhone: document.getElementById("lcOwnerPhone"),
+  lcRewardBadge: document.getElementById("lcRewardBadge"),
+  lcStampGrid: document.getElementById("lcStampGrid"),
+  lcProgressText: document.getElementById("lcProgressText"),
+  lcLifetimeText: document.getElementById("lcLifetimeText"),
+  lcRewardReadyBox: document.getElementById("lcRewardReadyBox"),
+  btnClaimLoyaltyDiscount: document.getElementById("btnClaimLoyaltyDiscount"),
+  btnLoyaltyCheckAnother: document.getElementById("btnLoyaltyCheckAnother"),
+  adminVouchersModal: document.getElementById("adminVouchersModal"),
+  adminVouchersSummary: document.getElementById("adminVouchersSummary"),
+  btnCloseAdminVouchers: document.getElementById("btnCloseAdminVouchers"),
+  voucherCreateForm: document.getElementById("voucherCreateForm"),
+  vCode: document.getElementById("vCode"),
+  vTitle: document.getElementById("vTitle"),
+  vType: document.getElementById("vType"),
+  vValueWrap: document.getElementById("vValueWrap"),
+  vValueLabel: document.getElementById("vValueLabel"),
+  vValue: document.getElementById("vValue"),
+  vCustomWrap: document.getElementById("vCustomWrap"),
+  vCustomBenefit: document.getElementById("vCustomBenefit"),
+  vMinSpend: document.getElementById("vMinSpend"),
+  vValidUntil: document.getElementById("vValidUntil"),
+  vMaxUses: document.getElementById("vMaxUses"),
+  adminVouchersError: document.getElementById("adminVouchersError"),
+  btnSaveVoucher: document.getElementById("btnSaveVoucher"),
+  adminVouchersList: document.getElementById("adminVouchersList"),
+  adminClubsModal: document.getElementById("adminClubsModal"),
+  adminClubsSummary: document.getElementById("adminClubsSummary"),
+  btnCloseAdminClubs: document.getElementById("btnCloseAdminClubs"),
+  clubCreateForm: document.getElementById("clubCreateForm"),
+  cName: document.getElementById("cName"),
+  cPhone: document.getElementById("cPhone"),
+  cDayOfWeek: document.getElementById("cDayOfWeek"),
+  cStartHour: document.getElementById("cStartHour"),
+  cDuration: document.getElementById("cDuration"),
+  cStartDate: document.getElementById("cStartDate"),
+  cWeeks: document.getElementById("cWeeks"),
+  cGosportStatus: document.getElementById("cGosportStatus"),
+  adminClubsError: document.getElementById("adminClubsError"),
+  btnCreateClub: document.getElementById("btnCreateClub"),
+  adminClubsList: document.getElementById("adminClubsList"),
+  clubDatesPanel: document.getElementById("clubDatesPanel"),
+  clubDatesTitle: document.getElementById("clubDatesTitle"),
+  btnCloseClubDates: document.getElementById("btnCloseClubDates"),
+  clubDatesList: document.getElementById("clubDatesList"),
+  adminLoyaltyModal: document.getElementById("adminLoyaltyModal"),
+  adminLoyaltySummary: document.getElementById("adminLoyaltySummary"),
+  btnCloseAdminLoyalty: document.getElementById("btnCloseAdminLoyalty"),
+  loyaltyCreateForm: document.getElementById("loyaltyCreateForm"),
+  lPhone: document.getElementById("lPhone"),
+  lName: document.getElementById("lName"),
+  lPin: document.getElementById("lPin"),
+  lTarget: document.getElementById("lTarget"),
+  adminLoyaltyError: document.getElementById("adminLoyaltyError"),
+  btnCreateLoyaltyCard: document.getElementById("btnCreateLoyaltyCard"),
+  adminLoyaltySearch: document.getElementById("adminLoyaltySearch"),
+  btnRefreshAdminLoyalty: document.getElementById("btnRefreshAdminLoyalty"),
+  adminLoyaltyList: document.getElementById("adminLoyaltyList"),
   adminMembersModal: document.getElementById("adminMembersModal"),
   adminMembersSummary: document.getElementById("adminMembersSummary"),
   btnCloseAdminMembers: document.getElementById("btnCloseAdminMembers"),
@@ -1185,10 +1271,22 @@ function renderCartModalBody() {
   `).join("");
 
   el.confirmTotalCap.textContent = `Total ${items.length} Jam (${byDate.size} Hari)`;
-  el.confirmTotalNote.textContent = isSpec
-    ? "Member Special: tanpa DP, semua slot langsung terkunci Booked!"
-    : "Pesan WhatsApp otomatis berisi semua hari & jam di atas.";
-  el.confirmTotalAmount.textContent = formatRp(total);
+  const promoCalc = computeAppliedPromo(total);
+  if (promoCalc.applied) {
+    el.confirmTotalNote.textContent = promoCalc.noteText;
+    el.confirmTotalAmount.innerHTML = promoCalc.discountAmount > 0
+      ? `<span class="confirm-total-strike">${formatRp(total)}</span>${formatRp(promoCalc.finalTotal)}`
+      : formatRp(total);
+    el.cartAppliedPromoText.textContent = promoCalc.pillText;
+    el.cartAppliedPromo.classList.remove("hidden");
+  } else {
+    el.confirmTotalNote.textContent = isSpec
+      ? "Member Special: tanpa DP, semua slot langsung terkunci Booked!"
+      : "Pesan WhatsApp otomatis berisi semua hari & jam di atas.";
+    el.confirmTotalAmount.textContent = formatRp(total);
+    el.cartAppliedPromo.classList.add("hidden");
+  }
+  el.cartPromoError.classList.add("hidden");
   el.confirmError.classList.add("hidden");
 
   el.btnConfirmSpecialBook.classList.toggle("hidden", !isSpec);
@@ -1235,11 +1333,18 @@ function handleCustomerBookingWa() {
     return `${idx + 1}. ${formatDateLong(dStr)}\n   Jam: ${jamStr} (${list.length} jam • ${formatRp(subTotal)})`;
   }).join("\n");
 
+  const promoCalc = computeAppliedPromo(total);
+  const promoLines = promoCalc.applied
+    ? (promoCalc.discountAmount > 0
+      ? `\n- Promo: ${promoCalc.waLabel} (-${formatRp(promoCalc.discountAmount)})\n- Total Bayar Akhir: ${formatRp(promoCalc.finalTotal)}`
+      : `\n- Promo: ${promoCalc.waLabel}`)
+    : "";
+
   const msg =
     `Halo Admin ${APP_CONFIG.arenaName}, saya mau booking lapangan:\n` +
     memberLine +
     `${scheduleLines}\n\n` +
-    `Total: ${items.length} jam (${formatRp(total)})\n` +
+    `Total: ${items.length} jam (${formatRp(total)})${promoLines}\n` +
     `Mohon konfirmasi ketersediaan & pembayarannya. Terima kasih.`;
 
   const waUrl = buildWaUrl(APP_CONFIG.bookingWaNumber, msg);
@@ -1856,6 +1961,8 @@ async function handleSpecialInstantBooking() {
   el.btnConfirmSpecialBook.textContent = "⏳ Mengunci semua jadwal...";
 
   try {
+    const subtotal = items.reduce((s, it) => s + it.price, 0);
+    const promoCalc = computeAppliedPromo(subtotal);
     const token = await getCurrentIdToken();
     const resp = await fetch(`${getVercelApiBase()}/api/special-booking`, {
       method: "POST",
@@ -1864,7 +1971,9 @@ async function handleSpecialInstantBooking() {
         Authorization: `Bearer ${token}`
       },
       body: JSON.stringify({
-        items: items.map((it) => ({ date: it.date, hour: it.hour }))
+        items: items.map((it) => ({ date: it.date, hour: it.hour })),
+        discount_amount: promoCalc.discountAmount,
+        promo_note: promoCalc.applied ? promoCalc.waLabel : ""
       })
     });
     const data = await resp.json().catch(() => ({}));
@@ -1893,6 +2002,7 @@ async function handleSpecialInstantBooking() {
 
     state.bookingCart.clear();
     state.customerSelectedHours.clear();
+    state.appliedPromo = null;
     saveLiveCache();
     renderAll();
 
@@ -1900,7 +2010,8 @@ async function handleSpecialInstantBooking() {
     el.cartSuccessDetails.innerHTML =
       `<div><strong>Pemesan:</strong> ${escapeHtml(data.member_name || state.memberUser.display_name)} (${escapeHtml(data.member_phone || state.memberUser.phone)})</div>` +
       bookedListHtml +
-      `<div style="margin-top:4px;"><strong>Total Estimasi:</strong> ${formatRp(data.total_amount || 0)} (Tanpa DP)</div>`;
+      (data.promo_note ? `<div><strong>Promo:</strong> ${escapeHtml(data.promo_note)}${data.discount_amount ? ` (-${formatRp(data.discount_amount)})` : ""}</div>` : "") +
+      `<div style="margin-top:4px;"><strong>Total Akhir:</strong> ${formatRp(data.final_total ?? data.total_amount ?? 0)} (Tanpa DP)</div>`;
     showCartStep("success");
     showToast(`✅ ${(data.slots || []).length} jadwal Member Special berhasil dikunci!`);
   } catch (err) {
@@ -2568,6 +2679,517 @@ async function handleSaveAdminMember(cardEl, btnEl) {
 }
 
 // ============================================================================
+// PROMO / VOUCHER, CLUB MEMBERSHIP 1 TAHUN & KARTU STEMPEL LOYALTY
+// ============================================================================
+
+function computeAppliedPromo(subtotal) {
+  const p = state.appliedPromo;
+  if (!p) {
+    return { applied: false, discountAmount: 0, finalTotal: subtotal, pillText: "", noteText: "", waLabel: "" };
+  }
+  let discountAmount = 0;
+  let pillText = "";
+  let waLabel = "";
+
+  if (p.kind === "loyalty") {
+    const pct = Number(p.discountPercent || 10);
+    discountAmount = Math.round((subtotal * pct) / 100);
+    pillText = `🏅 Kartu Stempel (${p.loyaltyPhone}) • Diskon ${pct}% (-${formatRp(discountAmount)})`;
+    waLabel = `Reward Kartu Stempel Diskon ${pct}% (HP ${p.loyaltyPhone})`;
+  } else if (p.type === "percent") {
+    discountAmount = Math.round((subtotal * Number(p.value || 0)) / 100);
+    if (Number(p.maxDiscount || 0) > 0 && discountAmount > Number(p.maxDiscount)) {
+      discountAmount = Number(p.maxDiscount);
+    }
+    discountAmount = Math.min(subtotal, discountAmount);
+    pillText = `🎟️ ${p.code} • Diskon ${p.value}% (-${formatRp(discountAmount)})`;
+    waLabel = `Voucher ${p.code} (Diskon ${p.value}%)`;
+  } else if (p.type === "fixed") {
+    discountAmount = Math.min(subtotal, Number(p.value || 0));
+    pillText = `🎟️ ${p.code} • Potongan ${formatRp(discountAmount)}`;
+    waLabel = `Voucher ${p.code} (Potongan ${formatRp(discountAmount)})`;
+  } else {
+    pillText = `🎟️ ${p.code} • ${p.customBenefit || p.label}`;
+    waLabel = `Voucher ${p.code} (${p.customBenefit || p.label})`;
+  }
+
+  const finalTotal = Math.max(0, subtotal - discountAmount);
+  return {
+    applied: true,
+    discountAmount,
+    finalTotal,
+    pillText,
+    noteText: discountAmount > 0 ? `Hemat ${formatRp(discountAmount)} dengan promo!` : `Benefit aktif: ${p.customBenefit || p.label}`,
+    waLabel
+  };
+}
+
+async function handleApplyCartVoucher() {
+  el.cartPromoError.classList.add("hidden");
+  const code = (el.cartVoucherInput.value || "").trim().toUpperCase();
+  if (!code) {
+    el.cartPromoError.textContent = "Masukkan kode promo / voucher terlebih dahulu.";
+    el.cartPromoError.classList.remove("hidden");
+    return;
+  }
+  const items = getSortedCartItems();
+  const subtotal = items.reduce((s, it) => s + it.price, 0);
+
+  el.btnApplyVoucher.disabled = true;
+  el.btnApplyVoucher.textContent = "Cek...";
+  try {
+    const resp = await fetch(`${getVercelApiBase()}/api/vouchers?action=validate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, subtotal })
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok) {
+      throw new Error(data.error || "Kode voucher tidak valid.");
+    }
+    const v = data.voucher;
+    state.appliedPromo = {
+      kind: "voucher",
+      code: v.code,
+      label: v.title,
+      type: v.type,
+      value: v.value,
+      customBenefit: v.custom_benefit || v.benefit_text || ""
+    };
+    el.cartVoucherInput.value = "";
+    renderCartModalBody();
+    showToast(`🎟️ Promo ${v.code} berhasil diterapkan!`);
+  } catch (err) {
+    el.cartPromoError.textContent = err.message || "Gagal memvalidasi voucher.";
+    el.cartPromoError.classList.remove("hidden");
+  } finally {
+    el.btnApplyVoucher.disabled = false;
+    el.btnApplyVoucher.textContent = "Pakai";
+  }
+}
+
+// --- KARTU STEMPEL PELANGGAN (NO HP + PIN) ---
+function openLoyaltyModal() {
+  el.loyaltyCheckError.classList.add("hidden");
+  el.loyaltyCheckForm.classList.remove("hidden");
+  el.loyaltyCardResult.classList.add("hidden");
+  if (state.memberUser && state.memberUser.phone && state.memberUser.phone !== "-") {
+    el.loyaltyPhoneInput.value = state.memberUser.phone;
+  }
+  el.loyaltyPinInput.value = "";
+  el.loyaltyModal.classList.remove("hidden");
+}
+
+function closeLoyaltyModal() {
+  el.loyaltyModal.classList.add("hidden");
+}
+
+function renderCustomerLoyaltyCard(card) {
+  state.checkedLoyaltyCard = card;
+  el.loyaltyCheckForm.classList.add("hidden");
+  el.loyaltyCardResult.classList.remove("hidden");
+
+  el.lcOwnerName.textContent = card.name || "Pelanggan";
+  el.lcOwnerPhone.textContent = `📱 ${card.phone}`;
+  el.lcRewardBadge.textContent = `Reward Diskon ${card.reward_discount_percent || 10}%`;
+
+  const target = Math.max(2, Number(card.target_stamps || 5));
+  const filled = Math.min(target, Number(card.stamps || 0));
+  const circles = [];
+  for (let i = 1; i <= target; i++) {
+    const isF = i <= filled;
+    circles.push(`<div class="stamp-circle ${isF ? "is-filled" : ""}">${isF ? "⚽" : i}</div>`);
+  }
+  el.lcStampGrid.innerHTML = circles.join("");
+  el.lcProgressText.textContent = `${filled} / ${target} Stempel`;
+  el.lcLifetimeText.textContent = `Total: ${card.total_stamps_lifetime || filled} stempel`;
+
+  const hasReward = Number(card.rewards_available || 0) > 0;
+  if (hasReward) {
+    el.lcRewardReadyBox.innerHTML = `🎁 Selamat! Anda memiliki <strong>${card.rewards_available}x Reward Diskon ${card.reward_discount_percent || 10}%</strong> yang siap dipakai saat booking.`;
+    el.lcRewardReadyBox.classList.remove("hidden");
+    el.btnClaimLoyaltyDiscount.classList.remove("hidden");
+  } else {
+    el.lcRewardReadyBox.classList.add("hidden");
+    el.btnClaimLoyaltyDiscount.classList.add("hidden");
+  }
+}
+
+async function handleCheckLoyaltySubmit(ev) {
+  ev.preventDefault();
+  el.loyaltyCheckError.classList.add("hidden");
+  el.btnSubmitLoyaltyCheck.disabled = true;
+  el.btnSubmitLoyaltyCheck.textContent = "Memeriksa...";
+  try {
+    const resp = await fetch(`${getVercelApiBase()}/api/loyalty?action=check`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        phone: el.loyaltyPhoneInput.value.trim(),
+        pin: el.loyaltyPinInput.value.trim()
+      })
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok) {
+      throw new Error(data.error || "Gagal membuka kartu stempel.");
+    }
+    renderCustomerLoyaltyCard(data.card);
+  } catch (err) {
+    el.loyaltyCheckError.textContent = err.message || "Gagal mengecek kartu stempel.";
+    el.loyaltyCheckError.classList.remove("hidden");
+  } finally {
+    el.btnSubmitLoyaltyCheck.disabled = false;
+    el.btnSubmitLoyaltyCheck.textContent = "Cek Kartu Stempel";
+  }
+}
+
+function handleClaimLoyaltyToCart() {
+  const card = state.checkedLoyaltyCard;
+  if (!card || Number(card.rewards_available || 0) <= 0) return;
+  state.appliedPromo = {
+    kind: "loyalty",
+    code: "LOYALTY10",
+    label: `Diskon ${card.reward_discount_percent || 10}% Kartu Stempel`,
+    discountPercent: card.reward_discount_percent || 10,
+    loyaltyPhone: card.phone
+  };
+  closeLoyaltyModal();
+  if (state.bookingCart.size > 0) {
+    openCartModal("confirm");
+    showToast(`🎁 Diskon ${card.reward_discount_percent || 10}% Kartu Stempel diterapkan di keranjang!`);
+  } else {
+    setActiveView("schedule");
+    showToast(`🎁 Diskon ${card.reward_discount_percent || 10}% aktif! Silakan pilih jadwal Anda.`);
+  }
+}
+
+// --- ADMIN: PROMO / VOUCHER ---
+function syncVoucherTypeFields() {
+  const t = el.vType.value;
+  el.vValueWrap.classList.toggle("hidden", t === "custom");
+  el.vCustomWrap.classList.toggle("hidden", t !== "custom");
+  if (t === "percent") {
+    el.vValueLabel.textContent = "Nilai Diskon (%) *";
+    el.vValue.placeholder = "Contoh: 10";
+  } else if (t === "fixed") {
+    el.vValueLabel.textContent = "Potongan Harga (Rp) *";
+    el.vValue.placeholder = "Contoh: 50000";
+  }
+}
+
+function openAdminVouchersModal() {
+  if (!state.adminUser) return;
+  el.adminVouchersError.classList.add("hidden");
+  syncVoucherTypeFields();
+  el.adminVouchersModal.classList.remove("hidden");
+  loadAdminVouchers();
+}
+
+async function loadAdminVouchers() {
+  el.adminVouchersList.innerHTML = `<div class="loading-box">⏳ Memuat daftar promo...</div>`;
+  try {
+    const token = await getCurrentIdToken();
+    const resp = await fetch(`${getVercelApiBase()}/api/vouchers`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok) throw new Error(data.error || "Gagal memuat voucher.");
+    state.adminVouchers = data.vouchers || [];
+    renderAdminVouchersList();
+  } catch (err) {
+    el.adminVouchersError.textContent = err.message;
+    el.adminVouchersError.classList.remove("hidden");
+    el.adminVouchersList.innerHTML = "";
+  }
+}
+
+function renderAdminVouchersList() {
+  el.adminVouchersSummary.textContent = `${state.adminVouchers.length} promo/voucher terdaftar`;
+  if (!state.adminVouchers.length) {
+    el.adminVouchersList.innerHTML = `<div class="loading-box">Belum ada promo/voucher. Buat di form atas.</div>`;
+    return;
+  }
+  el.adminVouchersList.innerHTML = state.adminVouchers.map((v) => {
+    const desc = v.type === "percent"
+      ? `Diskon ${v.value}%`
+      : v.type === "fixed"
+        ? `Potongan ${formatRp(v.value)}`
+        : (v.custom_benefit || "Promo Khusus");
+    return `
+      <div class="am-card ${v.active ? "is-special" : ""}" data-voucher-code="${escapeHtml(v.code)}">
+        <div class="am-head">
+          <div>
+            <strong>🎟️ ${escapeHtml(v.code)}</strong> — ${escapeHtml(v.title || "")}
+            <div class="muted">${escapeHtml(desc)}${v.min_spend ? ` • Min ${formatRp(v.min_spend)}` : ""}${v.valid_until ? ` • s.d. ${v.valid_until}` : ""}${v.max_uses ? ` • Pakai: ${v.used_count || 0}/${v.max_uses}` : ""}</div>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button type="button" class="btn btn-outline btn-sm" data-v-action="toggle" data-v-active="${v.active ? "0" : "1"}">${v.active ? "Nonaktifkan" : "Aktifkan"}</button>
+            <button type="button" class="btn btn-danger btn-sm" data-v-action="delete">Hapus</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+async function handleSaveVoucher(ev) {
+  ev.preventDefault();
+  el.adminVouchersError.classList.add("hidden");
+  el.btnSaveVoucher.disabled = true;
+  el.btnSaveVoucher.textContent = "Menyimpan...";
+  try {
+    const token = await getCurrentIdToken();
+    const resp = await fetch(`${getVercelApiBase()}/api/vouchers`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        op: "upsert",
+        code: el.vCode.value.trim().toUpperCase(),
+        title: el.vTitle.value.trim(),
+        type: el.vType.value,
+        value: Number(el.vValue.value || 0),
+        custom_benefit: el.vCustomBenefit.value.trim(),
+        min_spend: Number(el.vMinSpend.value || 0),
+        valid_until: el.vValidUntil.value || "",
+        max_uses: Number(el.vMaxUses.value || 0),
+        active: true
+      })
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok) throw new Error(data.error || "Gagal menyimpan voucher.");
+    el.voucherCreateForm.reset();
+    syncVoucherTypeFields();
+    await loadAdminVouchers();
+    showToast(`🎟️ Voucher ${data.voucher.code} berhasil disimpan!`);
+  } catch (err) {
+    el.adminVouchersError.textContent = err.message;
+    el.adminVouchersError.classList.remove("hidden");
+  } finally {
+    el.btnSaveVoucher.disabled = false;
+    el.btnSaveVoucher.textContent = "+ Simpan Promo / Voucher";
+  }
+}
+
+// --- ADMIN: CLUB MEMBERSHIP 1 TAHUN + HAPUS TANGGAL TERTENTU ---
+function openAdminClubsModal() {
+  if (!state.adminUser) return;
+  el.adminClubsError.classList.add("hidden");
+  el.clubDatesPanel.classList.add("hidden");
+  if (!el.cStartDate.value) el.cStartDate.value = getTodayWitaStr();
+  el.adminClubsModal.classList.remove("hidden");
+  loadAdminClubs();
+}
+
+async function loadAdminClubs() {
+  el.adminClubsList.innerHTML = `<div class="loading-box">⏳ Memuat daftar Club Membership...</div>`;
+  try {
+    const token = await getCurrentIdToken();
+    const resp = await fetch(`${getVercelApiBase()}/api/club-memberships`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok) throw new Error(data.error || "Gagal memuat club.");
+    state.adminClubs = data.clubs || [];
+    renderAdminClubsList();
+  } catch (err) {
+    el.adminClubsError.textContent = err.message;
+    el.adminClubsError.classList.remove("hidden");
+    el.adminClubsList.innerHTML = "";
+  }
+}
+
+function renderAdminClubsList() {
+  el.adminClubsSummary.textContent = `${state.adminClubs.length} Club Membership aktif`;
+  if (!state.adminClubs.length) {
+    el.adminClubsList.innerHTML = `<div class="loading-box">Belum ada Club Membership 1 tahun. Buat kontrak baru di atas.</div>`;
+    return;
+  }
+  el.adminClubsList.innerHTML = state.adminClubs.map((c) => {
+    const endH = c.start_hour + Number(c.duration || 1);
+    const jamText = `${pad2(c.start_hour)}:00 - ${endH === 24 ? "00:00" : pad2(endH) + ":00"}`;
+    return `
+      <div class="am-card is-special" data-club-id="${escapeHtml(c.id)}">
+        <div class="am-head">
+          <div>
+            <strong>🏆 ${escapeHtml(c.club_name)}</strong> ${c.phone ? `<span class="muted">(${escapeHtml(c.phone)})</span>` : ""}
+            <div class="muted">Setiap <strong>${escapeHtml(c.day_name || "")}</strong> • ${jamText} WITA • ${c.start_date} s.d. ${c.end_date} • <strong>${c.active_slots_count || 0} slot aktif</strong></div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" data-c-action="dates">📅 Kelola Tanggal</button>
+            <button type="button" class="btn btn-danger btn-sm" data-c-action="delete">Hapus Kontrak</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+async function handleCreateClub(ev) {
+  ev.preventDefault();
+  el.adminClubsError.classList.add("hidden");
+  el.btnCreateClub.disabled = true;
+  el.btnCreateClub.textContent = "⏳ Mengunci jadwal 1 tahun...";
+  try {
+    const token = await getCurrentIdToken();
+    const resp = await fetch(`${getVercelApiBase()}/api/club-memberships`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        op: "create",
+        club_name: el.cName.value.trim(),
+        phone: el.cPhone.value.trim(),
+        day_of_week: Number(el.cDayOfWeek.value),
+        start_hour: Number(el.cStartHour.value),
+        duration: Number(el.cDuration.value),
+        start_date: el.cStartDate.value,
+        weeks: Number(el.cWeeks.value),
+        gosport_status: el.cGosportStatus.value
+      })
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok) throw new Error(data.error || "Gagal membuat Club Membership.");
+    el.clubCreateForm.reset();
+    el.cStartDate.value = getTodayWitaStr();
+    await loadAdminClubs();
+    const skippedCount = (data.skipped_slots || []).length;
+    showToast(
+      `🏆 Club "${data.club.club_name}" berhasil dikunci (${data.created_count} slot` +
+      (skippedCount ? `, ${skippedCount} bentrok dilewati` : "") + `)!"`
+    );
+  } catch (err) {
+    el.adminClubsError.textContent = err.message;
+    el.adminClubsError.classList.remove("hidden");
+  } finally {
+    el.btnCreateClub.disabled = false;
+    el.btnCreateClub.textContent = "🏆 Kunci Jadwal Club 1 Tahun";
+  }
+}
+
+async function openClubDates(clubId) {
+  state.activeClubId = clubId;
+  el.clubDatesPanel.classList.remove("hidden");
+  el.clubDatesList.innerHTML = `<div class="muted">Memuat semua tanggal...</div>`;
+  try {
+    const token = await getCurrentIdToken();
+    const resp = await fetch(`${getVercelApiBase()}/api/club-memberships?club_id=${encodeURIComponent(clubId)}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok) throw new Error(data.error || "Gagal memuat tanggal club.");
+
+    const byDate = new Map();
+    for (const s of data.slots || []) {
+      if (!byDate.has(s.date)) byDate.set(s.date, []);
+      byDate.get(s.date).push(s.time);
+    }
+    el.clubDatesTitle.textContent = `📅 ${data.club.club_name} (${byDate.size} tanggal tersisa)`;
+    if (!byDate.size) {
+      el.clubDatesList.innerHTML = `<div class="muted">Tidak ada tanggal aktif tersisa.</div>`;
+      return;
+    }
+    el.clubDatesList.innerHTML = [...byDate.entries()].map(([dStr, times]) => `
+      <div class="club-date-pill">
+        <div>
+          <strong>${formatDateLong(dStr)}</strong>
+          <div class="muted">${times.join(", ")}</div>
+        </div>
+        <button type="button" class="btn btn-danger btn-sm" data-remove-club-date="${dStr}">Hapus</button>
+      </div>
+    `).join("");
+  } catch (err) {
+    el.clubDatesList.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+  }
+}
+
+// --- ADMIN: KARTU STEMPEL / LOYALTY ---
+function openAdminLoyaltyModal() {
+  if (!state.adminUser) return;
+  el.adminLoyaltyError.classList.add("hidden");
+  el.adminLoyaltyModal.classList.remove("hidden");
+  loadAdminLoyaltyCards();
+}
+
+async function loadAdminLoyaltyCards() {
+  el.adminLoyaltyList.innerHTML = `<div class="loading-box">⏳ Memuat kartu stempel...</div>`;
+  try {
+    const token = await getCurrentIdToken();
+    const resp = await fetch(`${getVercelApiBase()}/api/loyalty`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok) throw new Error(data.error || "Gagal memuat kartu stempel.");
+    state.adminLoyaltyCards = data.cards || [];
+    renderAdminLoyaltyList();
+  } catch (err) {
+    el.adminLoyaltyError.textContent = err.message;
+    el.adminLoyaltyError.classList.remove("hidden");
+    el.adminLoyaltyList.innerHTML = "";
+  }
+}
+
+function renderAdminLoyaltyList() {
+  const q = (el.adminLoyaltySearch?.value || "").trim().toLowerCase();
+  const total = state.adminLoyaltyCards.length;
+  el.adminLoyaltySummary.textContent = `${total} Kartu Stempel terdaftar • Reward Diskon 10%`;
+  const filtered = state.adminLoyaltyCards.filter((c) => !q || `${c.name} ${c.phone}`.toLowerCase().includes(q));
+  if (!filtered.length) {
+    el.adminLoyaltyList.innerHTML = `<div class="loading-box">${total === 0 ? "Belum ada kartu stempel. Buat di form atas." : "Tidak ditemukan."}</div>`;
+    return;
+  }
+  el.adminLoyaltyList.innerHTML = filtered.map((c) => `
+    <div class="am-card ${c.rewards_available > 0 ? "is-special" : ""}" data-loyalty-phone="${escapeHtml(c.phone)}">
+      <div class="am-head">
+        <div>
+          <strong>🏅 ${escapeHtml(c.name)}</strong> <span class="muted">(${escapeHtml(c.phone)})</span>
+          <div class="muted">Stempel: <strong>${c.stamps} / ${c.target_stamps}</strong> • Reward Diskon ${c.reward_discount_percent || 10}% Siap: <strong>${c.rewards_available}x</strong> (Sudah dipakai: ${c.rewards_redeemed}x)</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary btn-sm" data-l-action="plus">+1 Stempel</button>
+          <button type="button" class="btn btn-outline btn-sm" data-l-action="minus">-1</button>
+          ${c.rewards_available > 0 ? `<button type="button" class="btn btn-special-book btn-sm" data-l-action="redeem">🎁 Redeem 10%</button>` : ""}
+          <button type="button" class="btn btn-outline btn-sm" data-l-action="pin">Ubah PIN</button>
+          <button type="button" class="btn btn-danger btn-sm" data-l-action="delete">Hapus</button>
+        </div>
+      </div>
+    </div>
+  `).join("");
+}
+
+async function handleCreateLoyaltyCard(ev) {
+  ev.preventDefault();
+  el.adminLoyaltyError.classList.add("hidden");
+  el.btnCreateLoyaltyCard.disabled = true;
+  el.btnCreateLoyaltyCard.textContent = "Menyimpan...";
+  try {
+    const token = await getCurrentIdToken();
+    const resp = await fetch(`${getVercelApiBase()}/api/loyalty`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        op: "create",
+        phone: el.lPhone.value.trim(),
+        name: el.lName.value.trim(),
+        pin: el.lPin.value.trim(),
+        target_stamps: Number(el.lTarget.value || 5),
+        reward_discount_percent: 10
+      })
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok) throw new Error(data.error || "Gagal menyimpan kartu stempel.");
+    el.loyaltyCreateForm.reset();
+    el.lTarget.value = "5";
+    await loadAdminLoyaltyCards();
+    showToast(`🏅 Kartu Stempel "${data.card.name}" (${data.card.phone}) disimpan!`);
+  } catch (err) {
+    el.adminLoyaltyError.textContent = err.message;
+    el.adminLoyaltyError.classList.remove("hidden");
+  } finally {
+    el.btnCreateLoyaltyCard.disabled = false;
+    el.btnCreateLoyaltyCard.textContent = "+ Buat / Update Kartu Stempel";
+  }
+}
+
+// ============================================================================
 // TOMBOL LOGIN TERPADU, PENCARIAN & EXPORT CSV
 // ============================================================================
 
@@ -2859,6 +3481,186 @@ function bindUIEvents() {
     el.btnAdminLogoutAlt.addEventListener("click", handleAdminAuthClick);
   }
   if (el.btnAdminMembers) el.btnAdminMembers.addEventListener("click", openAdminMembersModal);
+  if (el.btnAdminVouchers) el.btnAdminVouchers.addEventListener("click", openAdminVouchersModal);
+  if (el.btnAdminClubs) el.btnAdminClubs.addEventListener("click", openAdminClubsModal);
+  if (el.btnAdminLoyalty) el.btnAdminLoyalty.addEventListener("click", openAdminLoyaltyModal);
+
+  // Promo & Loyalty di Keranjang & Pelanggan
+  if (el.btnApplyVoucher) el.btnApplyVoucher.addEventListener("click", handleApplyCartVoucher);
+  if (el.btnRemovePromo) {
+    el.btnRemovePromo.addEventListener("click", () => {
+      state.appliedPromo = null;
+      renderCartModalBody();
+      showToast("Promo dihapus dari keranjang.");
+    });
+  }
+  if (el.btnUseLoyaltyInCart) {
+    el.btnUseLoyaltyInCart.addEventListener("click", () => {
+      closeCartModal();
+      openLoyaltyModal();
+    });
+  }
+  if (el.btnNavLoyalty) el.btnNavLoyalty.addEventListener("click", openLoyaltyModal);
+  if (el.btnHomeOpenLoyalty) el.btnHomeOpenLoyalty.addEventListener("click", openLoyaltyModal);
+  if (el.btnMemberOpenLoyalty) {
+    el.btnMemberOpenLoyalty.addEventListener("click", () => {
+      closeMemberModal();
+      openLoyaltyModal();
+    });
+  }
+  if (el.btnCloseLoyaltyModal) el.btnCloseLoyaltyModal.addEventListener("click", closeLoyaltyModal);
+  if (el.loyaltyModal) {
+    el.loyaltyModal.addEventListener("click", (ev) => { if (ev.target === el.loyaltyModal) closeLoyaltyModal(); });
+  }
+  if (el.loyaltyCheckForm) el.loyaltyCheckForm.addEventListener("submit", handleCheckLoyaltySubmit);
+  if (el.btnClaimLoyaltyDiscount) el.btnClaimLoyaltyDiscount.addEventListener("click", handleClaimLoyaltyToCart);
+  if (el.btnLoyaltyCheckAnother) el.btnLoyaltyCheckAnother.addEventListener("click", openLoyaltyModal);
+
+  // Admin Vouchers events
+  if (el.btnCloseAdminVouchers) el.btnCloseAdminVouchers.addEventListener("click", () => el.adminVouchersModal.classList.add("hidden"));
+  if (el.adminVouchersModal) {
+    el.adminVouchersModal.addEventListener("click", (ev) => { if (ev.target === el.adminVouchersModal) el.adminVouchersModal.classList.add("hidden"); });
+  }
+  if (el.vType) el.vType.addEventListener("change", syncVoucherTypeFields);
+  if (el.voucherCreateForm) el.voucherCreateForm.addEventListener("submit", handleSaveVoucher);
+  if (el.adminVouchersList) {
+    el.adminVouchersList.addEventListener("click", async (ev) => {
+      const btn = ev.target.closest("[data-v-action]");
+      if (!btn) return;
+      const card = btn.closest("[data-voucher-code]");
+      const code = card?.dataset.voucherCode;
+      if (!code) return;
+      const act = btn.dataset.vAction;
+      if (act === "delete" && !confirm(`Hapus voucher ${code}?`)) return;
+      try {
+        const token = await getCurrentIdToken();
+        const body = act === "delete" ? { op: "delete", code } : { op: "toggle", code, active: btn.dataset.vActive === "1" };
+        const resp = await fetch(`${getVercelApiBase()}/api/vouchers`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify(body)
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.ok) throw new Error(data.error || "Gagal memperbarui voucher.");
+        await loadAdminVouchers();
+        showToast(act === "delete" ? `Voucher ${code} dihapus.` : `Status voucher ${code} diperbarui.`);
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  }
+
+  // Admin Club Membership 1 Tahun events
+  if (el.btnCloseAdminClubs) el.btnCloseAdminClubs.addEventListener("click", () => el.adminClubsModal.classList.add("hidden"));
+  if (el.adminClubsModal) {
+    el.adminClubsModal.addEventListener("click", (ev) => { if (ev.target === el.adminClubsModal) el.adminClubsModal.classList.add("hidden"); });
+  }
+  if (el.clubCreateForm) el.clubCreateForm.addEventListener("submit", handleCreateClub);
+  if (el.btnCloseClubDates) el.btnCloseClubDates.addEventListener("click", () => el.clubDatesPanel.classList.add("hidden"));
+  if (el.adminClubsList) {
+    el.adminClubsList.addEventListener("click", async (ev) => {
+      const btn = ev.target.closest("[data-c-action]");
+      if (!btn) return;
+      const clubId = btn.closest("[data-club-id]")?.dataset.clubId;
+      if (!clubId) return;
+      if (btn.dataset.cAction === "dates") {
+        openClubDates(clubId);
+      } else if (btn.dataset.cAction === "delete") {
+        if (!confirm("Hapus seluruh kontrak Club ini beserta semua slot jadwal rutinnya?")) return;
+        try {
+          const token = await getCurrentIdToken();
+          const resp = await fetch(`${getVercelApiBase()}/api/club-memberships`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ op: "delete_club", club_id: clubId })
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !data.ok) throw new Error(data.error || "Gagal menghapus club.");
+          el.clubDatesPanel.classList.add("hidden");
+          await loadAdminClubs();
+          showToast(`Kontrak Club & ${data.removed_slots_count || 0} slot dihapus.`);
+        } catch (err) {
+          showToast(err.message);
+        }
+      }
+    });
+  }
+  if (el.clubDatesList) {
+    el.clubDatesList.addEventListener("click", async (ev) => {
+      const btn = ev.target.closest("[data-remove-club-date]");
+      if (!btn || !state.activeClubId) return;
+      const dateStr = btn.dataset.removeClubDate;
+      if (!confirm(`Hapus jadwal Club khusus tanggal ${formatDateLong(dateStr)} saja? (Tanggal lain tetap aman)`)) return;
+      btn.disabled = true;
+      try {
+        const token = await getCurrentIdToken();
+        const resp = await fetch(`${getVercelApiBase()}/api/club-memberships`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ op: "remove_date", club_id: state.activeClubId, date: dateStr })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.ok) throw new Error(data.error || "Gagal menghapus tanggal.");
+        await Promise.all([openClubDates(state.activeClubId), loadAdminClubs()]);
+        showToast(`Tanggal ${formatDateLong(dateStr)} dibuka kembali!`);
+      } catch (err) {
+        showToast(err.message);
+        btn.disabled = false;
+      }
+    });
+  }
+
+  // Admin Loyalty / Kartu Stempel events
+  if (el.btnCloseAdminLoyalty) el.btnCloseAdminLoyalty.addEventListener("click", () => el.adminLoyaltyModal.classList.add("hidden"));
+  if (el.adminLoyaltyModal) {
+    el.adminLoyaltyModal.addEventListener("click", (ev) => { if (ev.target === el.adminLoyaltyModal) el.adminLoyaltyModal.classList.add("hidden"); });
+  }
+  if (el.loyaltyCreateForm) el.loyaltyCreateForm.addEventListener("submit", handleCreateLoyaltyCard);
+  if (el.adminLoyaltySearch) el.adminLoyaltySearch.addEventListener("input", renderAdminLoyaltyList);
+  if (el.btnRefreshAdminLoyalty) el.btnRefreshAdminLoyalty.addEventListener("click", loadAdminLoyaltyCards);
+  if (el.adminLoyaltyList) {
+    el.adminLoyaltyList.addEventListener("click", async (ev) => {
+      const btn = ev.target.closest("[data-l-action]");
+      if (!btn) return;
+      const phone = btn.closest("[data-loyalty-phone]")?.dataset.loyaltyPhone;
+      if (!phone) return;
+      const act = btn.dataset.lAction;
+      let body = null;
+      if (act === "plus") body = { op: "stamp", phone, delta: 1 };
+      else if (act === "minus") body = { op: "stamp", phone, delta: -1 };
+      else if (act === "redeem") {
+        if (!confirm(`Tukar 1x Reward Diskon 10% untuk nomor ${phone}?`)) return;
+        body = { op: "redeem", phone };
+      } else if (act === "pin") {
+        const newPin = prompt(`Masukkan PIN baru (4–6 digit angka) untuk ${phone}:`);
+        if (!newPin) return;
+        body = { op: "update_pin", phone, pin: newPin.trim() };
+      } else if (act === "delete") {
+        if (!confirm(`Hapus Kartu Stempel nomor ${phone}?`)) return;
+        body = { op: "delete", phone };
+      }
+      if (!body) return;
+      try {
+        const token = await getCurrentIdToken();
+        const resp = await fetch(`${getVercelApiBase()}/api/loyalty`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify(body)
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.ok) throw new Error(data.error || "Gagal memperbarui kartu stempel.");
+        await loadAdminLoyaltyCards();
+        showToast(
+          act === "plus" ? `+1 Stempel ditambahkan (${data.card.stamps}/${data.card.target_stamps})!` :
+          act === "redeem" ? `🎁 Reward Diskon 10% berhasil ditukar!` :
+          act === "pin" ? `PIN kartu ${phone} diperbarui.` :
+          act === "delete" ? `Kartu ${phone} dihapus.` : "Stempel dikurangi."
+        );
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  }
   if (el.btnCloseAdminMembers) el.btnCloseAdminMembers.addEventListener("click", closeAdminMembersModal);
   if (el.adminMembersModal) {
     el.adminMembersModal.addEventListener("click", (ev) => {

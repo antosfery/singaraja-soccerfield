@@ -134,7 +134,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261214z" />
+  <link rel="stylesheet" href="./styles.css?v=20261214aa" />
 </head>
 <body class="header-over-hero">
   <!-- ========================================================================
@@ -171,6 +171,7 @@
         </button>
         <a class="nav-link" href="#harga" data-home-jump="#harga">Harga</a>
         <a class="nav-link" href="#fasilitas" data-home-jump="#fasilitas">Fasilitas</a>
+        <button type="button" class="nav-link" id="btnNavLoyalty">🏅 Stempel</button>
         <a class="nav-link" href="#lokasi" data-home-jump="#lokasi">Lokasi</a>
       </nav>
 
@@ -484,6 +485,17 @@
           </button>
         </article>
       </div>
+      <!-- Banner Kartu Stempel / Loyalty & Promo -->
+      <div class="loyalty-promo-strip">
+        <div class="loyalty-strip-copy">
+          <span class="loyalty-strip-badge">🏅 KARTU STEMPEL LOYALTY • DISKON 10%</span>
+          <h3>Main Rutin, Kumpulkan Stempel &amp; Klaim Diskon 10%!</h3>
+          <p>Punya Kartu Stempel Singaraja Soccerfield? Cek jumlah stempel &amp; klaim reward diskon 10% cukup dengan Nomor HP + PIN kartu.</p>
+        </div>
+        <button type="button" id="btnHomeOpenLoyalty" class="btn-lime btn-lime-sm">
+          <span>🏅 Cek Kartu Stempel</span>
+        </button>
+      </div>
     </section>
 
     <!-- LOKASI & PETA GOOGLE MAPS -->
@@ -696,7 +708,10 @@
               <button class="pill" data-filter="empty" type="button">Tersedia</button>
               <button class="pill" data-filter="upcoming" type="button">Booked / Member</button>
               <button class="pill" data-filter="manual" type="button">Closed</button>
-              <button id="btnAdminMembers" class="pill pill-members" type="button">👥 Kelola Member</button>
+              <button id="btnAdminMembers" class="pill pill-members" type="button">👥 Member</button>
+              <button id="btnAdminVouchers" class="pill pill-promo" type="button">🎟️ Promo</button>
+              <button id="btnAdminClubs" class="pill pill-club" type="button">🏆 Club 1 Thn</button>
+              <button id="btnAdminLoyalty" class="pill pill-loyalty" type="button">🏅 Stempel</button>
               <button id="btnAdminLogoutAlt" class="pill pill-logout" type="button">🚪 Logout</button>
             </div>
           </div>
@@ -866,6 +881,22 @@
             </div>
             <div class="confirm-total-amount" id="confirmTotalAmount">Rp 0</div>
           </div>
+        </div>
+
+        <!-- Box Kode Promo / Voucher & Diskon Kartu Stempel 10% -->
+        <div class="cart-promo-box">
+          <div class="cart-promo-row">
+            <input id="cartVoucherInput" type="text" placeholder="Masukkan kode promo / voucher..." style="text-transform:uppercase;" />
+            <button id="btnApplyVoucher" class="btn btn-primary btn-sm" type="button">Pakai</button>
+          </div>
+          <div class="cart-promo-links">
+            <button id="btnUseLoyaltyInCart" class="link-mini-btn" type="button">🏅 Punya Kartu Stempel? Klaim Diskon 10%</button>
+          </div>
+          <div id="cartAppliedPromo" class="applied-promo-pill hidden">
+            <span id="cartAppliedPromoText"></span>
+            <button id="btnRemovePromo" type="button" class="promo-x-btn" title="Hapus promo">✕</button>
+          </div>
+          <div id="cartPromoError" class="alert alert-danger hidden" style="margin-top:6px;"></div>
         </div>
 
         <div id="confirmError" class="alert alert-danger hidden"></div>
@@ -1155,6 +1186,9 @@
             <button id="btnMemberOpenBookings" class="btn-lime btn-lime-sm btn-lime-full" type="button">
               📋 Lihat Daftar Booking Saya <span id="profileBookingCount"></span>
             </button>
+            <button id="btnMemberOpenLoyalty" class="btn btn-outline" type="button">
+              🏅 Cek Kartu Stempel (Diskon 10%)
+            </button>
             <button id="btnMemberGoSchedule" class="btn btn-outline" type="button">
               📅 Cek Jadwal Lapangan
             </button>
@@ -1189,8 +1223,258 @@
     </div>
   </div>
 
+  <!-- Modal Kartu Stempel / Loyalty Pelanggan (No HP + PIN Kartu -> Reward Diskon 10%) -->
+  <div id="loyaltyModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="loyaltyModalTitle">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <h3 id="loyaltyModalTitle">🏅 Kartu Stempel Loyalty</h3>
+        <button class="btn-icon" id="btnCloseLoyaltyModal" type="button" aria-label="Tutup">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="loyaltyCheckForm" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="member-quick-note">
+            Masukkan <strong>Nomor HP</strong> &amp; <strong>PIN Kartu</strong> Anda untuk melihat jumlah stempel &amp; klaim <strong>Diskon 10%</strong>.
+          </div>
+          <div class="form-row">
+            <label for="loyaltyPhoneInput" class="field-label">Nomor HP Terdaftar *</label>
+            <input id="loyaltyPhoneInput" type="tel" placeholder="Contoh: 081234567890" required />
+          </div>
+          <div class="form-row">
+            <label for="loyaltyPinInput" class="field-label">PIN Kartu (4–6 digit) *</label>
+            <input id="loyaltyPinInput" type="password" inputmode="numeric" maxlength="6" placeholder="Masukkan PIN kartu" required />
+          </div>
+          <div id="loyaltyCheckError" class="alert alert-danger hidden"></div>
+          <button id="btnSubmitLoyaltyCheck" class="btn-lime btn-lime-sm btn-lime-full" type="submit">
+            Cek Kartu Stempel
+          </button>
+        </form>
+
+        <div id="loyaltyCardResult" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+          <div class="stamp-card-visual">
+            <div class="stamp-card-top">
+              <div>
+                <div class="stamp-card-brand">SINGARAJA SOCCERFIELD • LOYALTY</div>
+                <div class="stamp-card-owner" id="lcOwnerName">-</div>
+                <div class="stamp-card-phone" id="lcOwnerPhone">-</div>
+              </div>
+              <span class="stamp-card-badge" id="lcRewardBadge">Diskon 10%</span>
+            </div>
+            <div class="stamp-grid" id="lcStampGrid"></div>
+            <div class="stamp-card-foot">
+              <span id="lcProgressText">0 / 5 Stempel</span>
+              <span id="lcLifetimeText">Total: 0 stempel</span>
+            </div>
+          </div>
+
+          <div id="lcRewardReadyBox" class="alert alert-success hidden"></div>
+
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <button id="btnClaimLoyaltyDiscount" class="btn btn-special-book btn-block hidden" type="button">
+              🎁 Pakai Diskon 10% di Keranjang Booking
+            </button>
+            <button id="btnLoyaltyCheckAnother" class="btn btn-outline" type="button">
+              Cek Kartu / Nomor Lain
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Admin: Promo / Voucher -->
+  <div id="adminVouchersModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="adminVouchersTitle">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="adminVouchersTitle">🎟️ Kelola Promo &amp; Voucher (Admin)</h3>
+          <span class="muted" id="adminVouchersSummary">Buat diskon %, potongan harga Rp, atau promo lainnya.</span>
+        </div>
+        <button class="btn-icon" id="btnCloseAdminVouchers" type="button" aria-label="Tutup">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="voucherCreateForm" class="admin-subform">
+          <div class="admin-form-grid">
+            <div class="form-row">
+              <label for="vCode" class="field-label">Kode Voucher *</label>
+              <input id="vCode" type="text" placeholder="Contoh: DISKON10" style="text-transform:uppercase;" required />
+            </div>
+            <div class="form-row">
+              <label for="vTitle" class="field-label">Nama Promo *</label>
+              <input id="vTitle" type="text" placeholder="Contoh: Promo Akhir Pekan" required />
+            </div>
+            <div class="form-row">
+              <label for="vType" class="field-label">Jenis Promo *</label>
+              <select id="vType">
+                <option value="percent">Diskon Persen (%)</option>
+                <option value="fixed">Potongan Harga (Rp)</option>
+                <option value="custom">Lainnya (Bonus / Gratis Item)</option>
+              </select>
+            </div>
+            <div class="form-row" id="vValueWrap">
+              <label for="vValue" class="field-label" id="vValueLabel">Nilai Diskon (%)</label>
+              <input id="vValue" type="number" min="0" placeholder="Contoh: 10" />
+            </div>
+            <div class="form-row hidden" id="vCustomWrap">
+              <label for="vCustomBenefit" class="field-label">Keterangan Promo Lainnya *</label>
+              <input id="vCustomBenefit" type="text" placeholder="Contoh: Gratis 1 Dus Air Mineral" />
+            </div>
+            <div class="form-row">
+              <label for="vMinSpend" class="field-label">Min. Transaksi Rp (opsional)</label>
+              <input id="vMinSpend" type="number" min="0" placeholder="0" />
+            </div>
+            <div class="form-row">
+              <label for="vValidUntil" class="field-label">Berlaku Sampai (opsional)</label>
+              <input id="vValidUntil" type="date" />
+            </div>
+            <div class="form-row">
+              <label for="vMaxUses" class="field-label">Kuota Pakai (0 = tak terbatas)</label>
+              <input id="vMaxUses" type="number" min="0" placeholder="0" />
+            </div>
+          </div>
+          <div id="adminVouchersError" class="alert alert-danger hidden"></div>
+          <button id="btnSaveVoucher" class="btn-lime btn-lime-sm" type="submit">+ Simpan Promo / Voucher</button>
+        </form>
+        <div id="adminVouchersList" class="admin-members-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Admin: Club Membership (Booking Penuh 1 Tahun + Hapus Tanggal Tertentu) -->
+  <div id="adminClubsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="adminClubsTitle">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="adminClubsTitle">🏆 Club Membership 1 Tahun (Admin)</h3>
+          <span class="muted" id="adminClubsSummary">Kunci jadwal rutin mingguan 1 tahun penuh &amp; hapus tanggal tertentu jika ada request libur.</span>
+        </div>
+        <button class="btn-icon" id="btnCloseAdminClubs" type="button" aria-label="Tutup">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="clubCreateForm" class="admin-subform">
+          <div class="admin-form-grid">
+            <div class="form-row">
+              <label for="cName" class="field-label">Nama Club / Tim *</label>
+              <input id="cName" type="text" placeholder="Contoh: Singaraja United FC" required />
+            </div>
+            <div class="form-row">
+              <label for="cPhone" class="field-label">No HP / WA PIC</label>
+              <input id="cPhone" type="tel" placeholder="081234567890" />
+            </div>
+            <div class="form-row">
+              <label for="cDayOfWeek" class="field-label">Hari Rutin *</label>
+              <select id="cDayOfWeek">
+                <option value="1">Senin</option>
+                <option value="2">Selasa</option>
+                <option value="3">Rabu</option>
+                <option value="4">Kamis</option>
+                <option value="5">Jumat</option>
+                <option value="6">Sabtu</option>
+                <option value="0">Minggu</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label for="cStartHour" class="field-label">Jam Mulai *</label>
+              <select id="cStartHour">
+                <option value="6">06:00</option><option value="7">07:00</option><option value="8">08:00</option>
+                <option value="9">09:00</option><option value="10">10:00</option><option value="11">11:00</option>
+                <option value="12">12:00</option><option value="13">13:00</option><option value="14">14:00</option>
+                <option value="15">15:00</option><option value="16">16:00</option><option value="17">17:00</option>
+                <option value="18">18:00</option><option value="19" selected>19:00</option><option value="20">20:00</option>
+                <option value="21">21:00</option><option value="22">22:00</option><option value="23">23:00</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label for="cDuration" class="field-label">Durasi per Main</label>
+              <select id="cDuration">
+                <option value="1">1 Jam</option>
+                <option value="2">2 Jam</option>
+                <option value="3">3 Jam</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label for="cStartDate" class="field-label">Mulai Tanggal *</label>
+              <input id="cStartDate" type="date" required />
+            </div>
+            <div class="form-row">
+              <label for="cWeeks" class="field-label">Durasi Kontrak</label>
+              <select id="cWeeks">
+                <option value="52">1 Tahun Penuh (52 Minggu)</option>
+                <option value="26">6 Bulan (26 Minggu)</option>
+                <option value="12">3 Bulan (12 Minggu)</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label for="cGosportStatus" class="field-label">Status GoSport CMS</label>
+              <select id="cGosportStatus">
+                <option value="synced_gosport">Sudah / Tutup manual di GoSport</option>
+                <option value="pending_gosport">Kirim ke antrean Auto-Close GoSport</option>
+              </select>
+            </div>
+          </div>
+          <div id="adminClubsError" class="alert alert-danger hidden"></div>
+          <button id="btnCreateClub" class="btn-lime btn-lime-sm" type="submit">🏆 Kunci Jadwal Club 1 Tahun</button>
+        </form>
+
+        <div id="adminClubsList" class="admin-members-list"></div>
+
+        <!-- Panel Kelola Tanggal Club (untuk hapus 1 hari/tanggal tertentu sesuai request pelanggan) -->
+        <div id="clubDatesPanel" class="club-dates-panel hidden">
+          <div class="club-dates-head">
+            <strong id="clubDatesTitle">Daftar Tanggal Club</strong>
+            <button id="btnCloseClubDates" class="btn btn-outline btn-sm" type="button">Tutup Daftar</button>
+          </div>
+          <p class="muted" style="margin:0 0 8px;">Klik <strong>Hapus Tgl Ini</strong> pada tanggal mana pun jika pelanggan request tidak bermain pada hari tersebut (tanggal lain tetap aman terkunci).</p>
+          <div id="clubDatesList" class="club-dates-grid"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Admin: Kartu Stempel / Loyalty -->
+  <div id="adminLoyaltyModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="adminLoyaltyTitle">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="adminLoyaltyTitle">🏅 Kelola Kartu Stempel / Loyalty (Admin)</h3>
+          <span class="muted" id="adminLoyaltySummary">Berbasis Nomor HP + PIN Kartu • Reward Diskon 10%</span>
+        </div>
+        <button class="btn-icon" id="btnCloseAdminLoyalty" type="button" aria-label="Tutup">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="loyaltyCreateForm" class="admin-subform">
+          <div class="admin-form-grid">
+            <div class="form-row">
+              <label for="lPhone" class="field-label">Nomor HP Pelanggan *</label>
+              <input id="lPhone" type="tel" placeholder="081234567890" required />
+            </div>
+            <div class="form-row">
+              <label for="lName" class="field-label">Nama Pemilik Kartu *</label>
+              <input id="lName" type="text" placeholder="Contoh: Pak Budi" required />
+            </div>
+            <div class="form-row">
+              <label for="lPin" class="field-label">PIN Kartu (4–6 digit) *</label>
+              <input id="lPin" type="text" inputmode="numeric" maxlength="6" placeholder="Contoh: 1234" required />
+            </div>
+            <div class="form-row">
+              <label for="lTarget" class="field-label">Target Stempel (Reward 10%)</label>
+              <input id="lTarget" type="number" min="2" max="20" value="5" />
+            </div>
+          </div>
+          <div id="adminLoyaltyError" class="alert alert-danger hidden"></div>
+          <button id="btnCreateLoyaltyCard" class="btn-lime btn-lime-sm" type="submit">+ Buat / Update Kartu Stempel</button>
+        </form>
+
+        <div class="admin-members-toolbar">
+          <input id="adminLoyaltySearch" type="search" placeholder="Cari nama atau No HP pemilik kartu..." />
+          <button id="btnRefreshAdminLoyalty" class="btn btn-outline btn-sm" type="button">↻ Refresh</button>
+        </div>
+        <div id="adminLoyaltyList" class="admin-members-list"></div>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261214z"></script>
+  <script type="module" src="./app.js?v=20261214aa"></script>
 </body>
 </html>
