@@ -178,6 +178,17 @@ module.exports = async function handler(req, res) {
     // 1) Diff-only sync: hanya 1 read untuk membaca bundle sebelumnya!
     const prevSnap = await bundleRef.get();
     const prevItems = prevSnap.exists && prevSnap.data()?.items ? prevSnap.data().items : {};
+
+    // Pertahankan booking HARI INI yang jam mainnya baru saja lewat (GoSport memindahkannya dari /upcomming setelah jam mulai)
+    // agar jadwal hari ini (misal 17:00-18:00) tetap tampil di web & rekap Admin sampai berganti hari!
+    for (const [sid, oldItem] of Object.entries(prevItems)) {
+      if (!newMap[sid] && oldItem && oldItem.date === startPeriod) {
+        const oldHour = parseInt(String(oldItem.time || "0").split(":")[0], 10);
+        if (Number.isInteger(oldHour) && oldHour <= nowWita.hour) {
+          newMap[sid] = oldItem;
+        }
+      }
+    }
     const ops = [];
     let changedCount = 0;
     let deletedCount = 0;
@@ -212,6 +223,7 @@ module.exports = async function handler(req, res) {
       }
     }
 
+    const totalMerged = Object.keys(newMap).length;
     const bundleChanged = forceBundle || !prevSnap.exists || changedCount > 0 || deletedCount > 0;
     if (bundleChanged) {
       ops.push({
@@ -221,7 +233,7 @@ module.exports = async function handler(req, res) {
           synced_at: syncedAt,
           period_start: startPeriod,
           period_end: endPeriod,
-          total_upcoming: upcoming.length,
+          total_upcoming: totalMerged,
           items: newMap
         }
       });

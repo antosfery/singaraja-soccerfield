@@ -229,6 +229,16 @@ def push_to_firestore(
         prev_items = {}
 
     new_map = {item["slot_id"]: item for item in upcoming}
+    today_str = start_date.strftime("%Y-%m-%d")
+    now_hour_wita = datetime.now(WITA).hour
+    for sid, old_item in prev_items.items():
+        if sid not in new_map and isinstance(old_item, dict) and old_item.get("date") == today_str:
+            try:
+                old_h = int(str(old_item.get("time") or "0").split(":")[0])
+                if old_h <= now_hour_wita:
+                    new_map[sid] = old_item
+            except ValueError:
+                pass
     ops = []
     changed_count = 0
     deleted_count = 0
