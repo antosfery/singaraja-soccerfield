@@ -778,10 +778,13 @@ function renderSlotsForSelectedDay() {
       } else {
         availCount++;
         const isSelected = state.customerSelectedHours.has(h);
+        const slotRate = getHourlyRegulerRate(h, state.selectedDate);
+        const priceText = `Rp. ${Number(slotRate).toLocaleString("id-ID")}`;
         htmlParts.push(`
           <button type="button" class="tile-public tile-available ${isSelected ? "tile-selected" : ""}" data-action="customer-toggle" data-hour="${h}">
             <span class="tile-time">${rangeLabel}</span>
             <span class="tile-status">${isSelected ? "✓ Dipilih" : "Tersedia"}</span>
+            <span class="tile-price">${priceText}</span>
           </button>
         `);
       }
@@ -862,8 +865,28 @@ function renderSlotsForSelectedDay() {
     : `<p class="muted">Tidak ada slot untuk filter ini.</p>`;
 }
 
+const HOLIDAY_DATES = new Set([
+  "2026-12-25", // Hari Raya Natal
+  "2027-01-01", // Tahun Baru Masehi
+  "2027-01-27", // Isra Mikraj
+  "2027-02-06", // Tahun Baru Imlek
+  "2027-03-09", // Hari Suci Nyepi
+  "2027-03-10", // Idul Fitri
+  "2027-03-11", // Idul Fitri
+  "2027-03-26", // Wafat Yesus Kristus
+  "2027-05-01", // Hari Buruh
+  "2027-05-06", // Kenaikan Yesus Kristus
+  "2027-05-17", // Idul Adha
+  "2027-05-20", // Hari Raya Waisak
+  "2027-06-01", // Hari Lahir Pancasila
+  "2027-06-06", // Tahun Baru Islam
+  "2027-08-17", // Hari Kemerdekaan RI
+  "2027-12-25"  // Hari Raya Natal
+]);
+
 function isWeekendDate(dateStr) {
   if (!dateStr) return false;
+  if (HOLIDAY_DATES.has(dateStr)) return true;
   const [y, m, d] = dateStr.split("-").map(Number);
   const day = new Date(y, m - 1, d).getDay();
   return day === 0 || day === 6; // Minggu = 0, Sabtu = 6

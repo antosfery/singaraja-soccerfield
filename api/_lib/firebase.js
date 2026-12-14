@@ -45,8 +45,16 @@ function verifyMidtransSignature(orderId, statusCode, grossAmount, signatureKey)
 // Pricelist Resmi Singaraja Soccerfield (server-side authoritative)
 // Senin-Jumat: 06-09 (650rb), 10-15 (600rb), 16-23 (800rb)
 // Sabtu-Minggu / Libur: 06-09 (700rb), 10-15 (600rb), 16-23 (850rb)
+const HOLIDAY_DATES = new Set([
+  "2026-12-25", "2027-01-01", "2027-01-27", "2027-02-06",
+  "2027-03-09", "2027-03-10", "2027-03-11", "2027-03-26",
+  "2027-05-01", "2027-05-06", "2027-05-17", "2027-05-20",
+  "2027-06-01", "2027-06-06", "2027-08-17", "2027-12-25"
+]);
+
 function isWeekendDate(dateStr) {
   if (!dateStr) return false;
+  if (HOLIDAY_DATES.has(String(dateStr))) return true;
   const [y, m, d] = String(dateStr).split("-").map(Number);
   const day = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
   return day === 0 || day === 6;

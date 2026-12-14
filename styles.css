@@ -1028,13 +1028,23 @@ body.is-admin .schedule-view .community-banner { max-width: none; }
   font-family: inherit;
 }
 .tile-public .tile-time { font-size: 0.95rem; font-weight: 800; }
-.tile-public .tile-status { font-size: 0.86rem; font-weight: 700; }
+.tile-public .tile-status { font-size: 0.84rem; font-weight: 700; }
+.tile-public .tile-price {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #065f46;
+  background: rgba(16, 185, 129, 0.12);
+  padding: 2px 9px;
+  border-radius: 999px;
+  margin-top: 1px;
+}
 
 .tile-public.tile-available { background: var(--avail-bg); border-color: var(--avail-border); color: #064e3b; cursor: pointer; }
 .tile-public.tile-available .tile-status { color: var(--avail-text); }
 .tile-public.tile-available:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(16, 185, 129, 0.2); }
 .tile-public.tile-available.tile-selected { background: var(--avail-selected-bg); border-color: var(--avail-selected-border); color: #ffffff; }
 .tile-public.tile-available.tile-selected .tile-status { color: #ecfdf5; }
+.tile-public.tile-available.tile-selected .tile-price { color: #ffffff; background: rgba(255, 255, 255, 0.22); }
 
 .tile-public.tile-busy { background: var(--busy-bg); border-color: var(--busy-border); color: #ffffff; cursor: not-allowed; }
 .tile-public.tile-busy .tile-status { color: #fee2e2; }
