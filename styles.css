@@ -1562,13 +1562,13 @@ body.has-booking-bar .fab-wa { bottom: 92px; }
 /* Match-Ticket Confirmation Card */
 .confirm-ticket {
   position: relative;
+  flex-shrink: 0;
   background: linear-gradient(155deg, #0b1220 0%, #0a0a0a 62%, #111827 100%);
   color: #ffffff;
   border-radius: 20px;
-  padding: 18px 18px 16px;
+  padding: 15px 16px;
   border: 1px solid rgba(147, 213, 255, 0.28);
   box-shadow: 0 16px 38px rgba(0, 0, 0, 0.28);
-  overflow: hidden;
 }
 .confirm-ticket-top {
   display: flex;
@@ -1877,7 +1877,8 @@ body.has-booking-bar .fab-wa { bottom: 92px; }
 .modal-card-lg { max-width: 660px; }
 .modal-header { padding: 15px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
 .modal-header h3 { margin: 0; font-size: 0.98rem; font-weight: 800; }
-.modal-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; max-height: 82vh; overflow-y: auto; }
+.modal-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; max-height: 82vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.modal-body > * { flex-shrink: 0; }
 .slot-summary-box { background: var(--surface-soft); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 0.84rem; }
 .form-row { display: flex; flex-direction: column; gap: 5px; }
 .field-label { font-size: 0.76rem; font-weight: 700; color: #333333; }
