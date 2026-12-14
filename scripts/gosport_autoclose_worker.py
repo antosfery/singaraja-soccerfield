@@ -1,0 +1,640 @@
+"""
+GoSport CMS Instant Auto-Close Worker (Real-Time ~2-3 Detik)
+============================================================
+Memantau koleksi Firebase Firestore `manual_closures` secara real-time
+(`gosport_status == "pending_gosport"`). Begitu ada jadwal baru masuk dari
+web Admin atau Pembayaran Online Midtrans:
+  1. Cek anti-bentrok Booking Upcoming via GoSport OpenAPI v2 (~0.3 detik)
+  2. Cek anti-bentrok Tutup Double pada Page 1 GoSport CMS (~0.5 detik)
+  3. Otomatis isi & simpan form "+ Tambah" Arena Tutup (~1.5 detik)
+  4. Perbarui status dokumen di Firestore menjadi `synced_gosport`
+     (atau `conflict_gosport` jika ditemukan bentrok).
+
+Browser memakai profil persisten (Edge/Chrome) sehingga cukup login GoSport
+CMS 1x saja di awal, sesi tersimpan permanen.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import queue
+import re
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+WITA = timezone(timedelta(hours=8))
+API_BASE = "https://mybossolution.com/openapi/v2"
+GOSPORT_TUTUP_URL = "https://mybossolution.com/gosport/dashboard/arena_OW/show/tutup/66"
+DEFAULT_AKTIVITAS = "Singaraja Soccerfield - Mini Soccer"
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PJOK_ROOT = PROJECT_ROOT.parent
+DEFAULT_SA_PATH = PROJECT_ROOT / "firebase-service-account.json"
+DEFAULT_ENV_PATH = PROJECT_ROOT / ".env"
+DEFAULT_PROFILE_DIR = PJOK_ROOT / "data" / "gosport_browser_profile"
+DEFAULT_NOTES_PATH = PJOK_ROOT / "data" / "gosport_tutup_notes.json"
+DEFAULT_LOG_PATH = PJOK_ROOT / "data" / "gosport_autoclose_worker.log"
+
+MONTH_MAP = {
+    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "mei": 5,
+    "jun": 6, "jul": 7, "aug": 8, "agu": 8, "sep": 9, "oct": 10,
+    "okt": 10, "nov": 11, "dec": 12, "des": 12,
+}
+
+
+def now_wita_str() -> str:
+    return datetime.now(WITA).isoformat(timespec="seconds")
+
+
+def log(msg: str):
+    ts = datetime.now(WITA).strftime("%H:%M:%S")
+    line = f"[{ts} WITA] {msg}"
+    print(line, flush=True)
+    try:
+        DEFAULT_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        with open(DEFAULT_LOG_PATH, "a", encoding="utf-8") as f:
+            f.write(f"[{datetime.now(WITA).strftime('%Y-%m-%d %H:%M:%S')}] {msg}\n")
+    except Exception:
+        pass
+
+
+def load_dotenv(env_path: Path):
+    if not env_path.exists():
+        return
+    for raw in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        k = k.strip()
+        v = v.strip().strip('"').strip("'")
+        if k and k not in os.environ:
+            os.environ[k] = v
+
+
+def normalize_hhmm(raw: str) -> str:
+    s = str(raw or "00:00").strip()
+    if ":" in s:
+        h, m = s.split(":", 1)
+        return f"{int(h):02d}:{int(m):02d}"
+    return f"{int(s):02d}:00"
+
+
+def parse_gosport_dt(s: str) -> tuple[date, int] | None:
+    clean = " ".join(str(s or "").replace(",", " ").split())
+    if not clean:
+        return None
+    if clean.endswith(" 24:00"):
+        base = clean[:-6].strip()
+        for fmt in ("%d %b %Y", "%Y-%m-%d", "%d %B %Y"):
+            try:
+                return datetime.strptime(base, fmt).date(), 24
+            except ValueError:
+                pass
+    for fmt in ("%d %b %Y %H:%M", "%Y-%m-%d %H:%M", "%d %B %Y %H:%M"):
+        try:
+            dt = datetime.strptime(clean, fmt)
+            return dt.date(), dt.hour
+        except ValueError:
+            pass
+    return None
+
+
+def expand_hours(d_start: date, h_start: int, d_end: date, h_end: int) -> set[tuple[str, int]]:
+    out = set()
+    epoch = date(2000, 1, 1)
+    idx_s = (d_start - epoch).days * 24 + h_start
+    idx_e = (d_end - epoch).days * 24 + h_end
+    for idx in range(idx_s, idx_e + 1):
+        q, r = divmod(idx - 1, 24)
+        cur_d = epoch + timedelta(days=q)
+        cur_h = r + 1
+        out.add((cur_d.strftime("%Y-%m-%d"), cur_h))
+    return out
+
+
+def fetch_upcoming_for_date(api_key: str, target_date: str) -> dict[int, dict]:
+    """Ambil Booking Upcoming GoSport OpenAPI v2 khusus 1 tanggal (~0.3 detik)."""
+    if not api_key:
+        return {}
+    params = urllib.parse.urlencode({
+        "start_period": target_date,
+        "end_period": target_date,
+        "page": "1",
+        "results_per_page": "100",
+    })
+    url = f"{API_BASE}/order/upcomming?{params}"
+    req = urllib.request.Request(
+        url,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "User-Agent": "GoSportAutoCloseWorker/1.0",
+            "Accept": "application/json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            payload = json.loads(resp.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return {}
+        raise RuntimeError(f"GoSport OpenAPI HTTP {e.code}") from e
+
+    by_hour: dict[int, dict] = {}
+    for row in payload.get("data") or []:
+        if str(row.get("date") or "").strip() != target_date:
+            continue
+        hh = int(normalize_hhmm(row.get("time") or "00:00").split(":")[0])
+        by_hour[hh] = {
+            "fullname": str(row.get("fullname") or "").strip(),
+            "status": str(row.get("status") or "").strip(),
+            "handphone": str(row.get("handphone") or "").strip(),
+        }
+    return by_hour
+
+
+def group_consecutive_slots(items: list[dict]) -> list[dict]:
+    """
+    Gabungkan slot pending berurutan di tanggal & aktivitas sama agar 2 jam
+    (misal 20:00 & 21:00) cukup ditutup 1x form di GoSport (Dari 20:00 -> Sampai 21:00).
+    """
+    parsed = []
+    for item in items:
+        d_str = str(item.get("date") or "").strip()
+        t_str = normalize_hhmm(item.get("time") or "00:00")
+        if not re.match(r"^\d{4}-\d{2}-\d{2}$", d_str):
+            continue
+        h_int = int(t_str.split(":")[0])
+        akt = str(item.get("aktivitas") or DEFAULT_AKTIVITAS).strip() or DEFAULT_AKTIVITAS
+        parsed.append({**item, "date": d_str, "hour": h_int, "time": t_str, "aktivitas": akt})
+
+    parsed.sort(key=lambda x: (x["date"], x["aktivitas"].lower(), x["hour"]))
+    groups: list[dict] = []
+    for slot in parsed:
+        if (
+            groups
+            and groups[-1]["date"] == slot["date"]
+            and groups[-1]["aktivitas"].lower() == slot["aktivitas"].lower()
+            and groups[-1]["end_hour"] + 1 == slot["hour"]
+        ):
+            groups[-1]["end_hour"] = slot["hour"]
+            groups[-1]["slots"].append(slot)
+        else:
+            groups.append({
+                "date": slot["date"],
+                "aktivitas": slot["aktivitas"],
+                "start_hour": slot["hour"],
+                "end_hour": slot["hour"],
+                "slots": [slot],
+            })
+    return groups
+
+
+def save_local_note(group: dict):
+    try:
+        notes_data = {"updated_at": "", "notes": {}}
+        if DEFAULT_NOTES_PATH.exists():
+            notes_data = json.loads(DEFAULT_NOTES_PATH.read_text(encoding="utf-8"))
+        notes_map = notes_data.setdefault("notes", {})
+        first = group["slots"][0]
+        d_str = group["date"]
+        t_start = f"{group['start_hour']:02d}:00"
+        t_end = f"{group['end_hour']:02d}:00"
+        akt = group["aktivitas"]
+        key = f"{d_str}|{t_start}|{d_str}|{t_end}|{akt.lower()}"
+        now_str = datetime.now(WITA).strftime("%Y-%m-%d %H:%M:%S")
+        notes_data["updated_at"] = now_str
+        notes_map[key] = {
+            "tanggal_dari": d_str,
+            "jam_mulai": t_start,
+            "tanggal_sampai": d_str,
+            "jam_selesai": t_end,
+            "aktivitas": akt,
+            "nama_booking": str(first.get("nama_booking") or "").strip(),
+            "no_wa": str(first.get("no_wa") or "").strip(),
+            "keterangan": str(first.get("keterangan") or "").strip(),
+            "updated_at": now_str,
+        }
+        DEFAULT_NOTES_PATH.parent.mkdir(parents=True, exist_ok=True)
+        DEFAULT_NOTES_PATH.write_text(json.dumps(notes_data, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception as exc:
+        log(f"Peringatan gagal update gosport_tutup_notes.json: {exc}")
+
+
+class GosportCmsSession:
+    def __init__(self, profile_dir: Path, headless: bool = False):
+        self.profile_dir = profile_dir
+        self.headless = headless
+        self._pw = None
+        self.context = None
+        self.page = None
+
+    def start(self):
+        from playwright.sync_api import sync_playwright
+
+        self.profile_dir.mkdir(parents=True, exist_ok=True)
+        self._pw = sync_playwright().start()
+
+        launch_err = None
+        for channel in ("msedge", "chrome", None):
+            try:
+                kwargs = {
+                    "user_data_dir": str(self.profile_dir),
+                    "headless": self.headless,
+                    "viewport": {"width": 1280, "height": 800},
+                }
+                if channel:
+                    kwargs["channel"] = channel
+                self.context = self._pw.chromium.launch_persistent_context(**kwargs)
+                log(f"Browser persisten terbuka (channel={channel or 'chromium'}).")
+                break
+            except Exception as exc:
+                launch_err = exc
+        if self.context is None:
+            raise RuntimeError(f"Gagal membuka browser Playwright: {launch_err}")
+
+        self.page = self.context.pages[0] if self.context.pages else self.context.new_page()
+        self.ensure_on_tutup_page(wait_for_login=True)
+
+    def stop(self):
+        try:
+            if self.context:
+                self.context.close()
+        except Exception:
+            pass
+        try:
+            if self._pw:
+                self._pw.stop()
+        except Exception:
+            pass
+
+    def _is_tutup_table_visible(self) -> bool:
+        try:
+            return (
+                "/arena_OW/show/tutup/66" in self.page.url
+                and self.page.locator(".ant-table-row").count() > 0
+            )
+        except Exception:
+            return False
+
+    def ensure_on_tutup_page(self, wait_for_login: bool = False, force_reload: bool = False):
+        if force_reload or "/arena_OW/show/tutup/66" not in (self.page.url or ""):
+            self.page.goto(GOSPORT_TUTUP_URL, wait_until="domcontentloaded", timeout=30000)
+
+        try:
+            self.page.locator(".ant-table-row").first.wait_for(state="visible", timeout=8000)
+        except Exception:
+            if not wait_for_login:
+                raise RuntimeError("Sesi login GoSport CMS berakhir. Silakan login ulang di jendela browser worker.")
+            log("================================================================")
+            log("BELUM LOGIN GOSPORT CMS!")
+            log("Silakan login GoSport CMS di jendela Edge/Chrome yang terbuka.")
+            log("Cukup 1 kali saja — sesi login akan tersimpan permanen.")
+            log("================================================================")
+            while True:
+                time.sleep(2)
+                if "/gosport/dashboard" in (self.page.url or "") and "login" not in (self.page.url or "").lower():
+                    if "/arena_OW/show/tutup/66" not in self.page.url:
+                        self.page.goto(GOSPORT_TUTUP_URL, wait_until="domcontentloaded", timeout=30000)
+                    if self._is_tutup_table_visible():
+                        log("Login GoSport CMS berhasil! Sesi tersimpan & halaman Arena Tutup siap.")
+                        break
+
+        self._ensure_100_per_page()
+
+    def _ensure_100_per_page(self):
+        try:
+            size_item = self.page.locator(".ant-pagination-options-size-changer .ant-select-selection-item").first
+            if size_item.count() == 0:
+                return
+            current = size_item.inner_text().strip()
+            if "100" in current:
+                return
+            size_item.scroll_into_view_if_needed()
+            size_item.click()
+            opt100 = self.page.locator(
+                ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option"
+            ).filter(has_text="100").first
+            opt100.wait_for(state="visible", timeout=5000)
+            opt100.click()
+            time.sleep(0.9)
+        except Exception:
+            pass
+
+    def get_page1_ongoing_slots(self) -> set[tuple[str, int]]:
+        """Ambil seluruh slot Ongoing dari Page 1 (100/halaman) untuk cek anti-double-tutup (~0.5 detik)."""
+        self.ensure_on_tutup_page(wait_for_login=False, force_reload=True)
+        ongoing_slots: set[tuple[str, int]] = set()
+        rows = self.page.locator(".ant-table-row")
+        count = rows.count()
+        for i in range(count):
+            cells = rows.nth(i).locator("td").all_inner_texts()
+            if len(cells) < 6:
+                continue
+            status = cells[5].strip().lower()
+            if status != "ongoing":
+                continue
+            p_start = parse_gosport_dt(cells[3].strip())
+            p_end = parse_gosport_dt(cells[4].strip())
+            if p_start and p_end:
+                ongoing_slots |= expand_hours(p_start[0], p_start[1], p_end[0], p_end[1])
+        return ongoing_slots
+
+    def _select_date(self, input_locator, target_date_str: str):
+        target_y, target_m, _ = [int(x) for x in target_date_str.split("-")]
+        target_ym = target_y * 12 + target_m
+
+        input_locator.click()
+        dd = self.page.locator(".ant-picker-dropdown:not(.ant-picker-dropdown-hidden)").last
+        dd.wait_for(state="visible", timeout=5000)
+        header_view = dd.locator(".ant-picker-header-view")
+        header_view.wait_for(state="visible", timeout=5000)
+
+        for _ in range(18):
+            h_text = header_view.inner_text().strip()
+            m_match = re.search(r"([A-Za-z]{3})[A-Za-z]*", h_text)
+            y_match = re.search(r"(20\d{2})", h_text)
+            if m_match and y_match:
+                cur_m = MONTH_MAP.get(m_match.group(1).lower(), 0)
+                cur_y = int(y_match.group(1))
+                cur_ym = cur_y * 12 + cur_m
+                if cur_ym == target_ym:
+                    break
+                if cur_ym < target_ym:
+                    dd.locator(".ant-picker-header-next-btn").click()
+                else:
+                    dd.locator(".ant-picker-header-prev-btn").click()
+                time.sleep(0.12)
+            else:
+                break
+
+        cell = dd.locator(f'.ant-picker-cell-in-view[title="{target_date_str}"]').first
+        cell.wait_for(state="visible", timeout=5000)
+        cell.click()
+
+    def _select_time(self, select_locator, target_time: str):
+        select_locator.click()
+        dd = self.page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden)").last
+        dd.wait_for(state="visible", timeout=5000)
+        holder = dd.locator(".rc-virtual-list-holder").first
+        holder.wait_for(state="visible", timeout=5000)
+        dd.locator(".ant-select-item-option").first.wait_for(state="visible", timeout=5000)
+        box = holder.bounding_box()
+        if not box:
+            raise RuntimeError("Tidak menemukan bounding box dropdown jam.")
+        cx = box["x"] + box["width"] / 2
+        cy = box["y"] + box["height"] / 2
+        target_hour = int(target_time.split(":")[0])
+
+        for _ in range(18):
+            target_opt = dd.locator(".ant-select-item-option").filter(has_text=target_time).first
+            if target_opt.count() > 0 and target_opt.is_visible():
+                opt_box = target_opt.bounding_box()
+                if opt_box and opt_box["y"] >= box["y"] + 2 and opt_box["y"] + opt_box["height"] <= box["y"] + box["height"] - 2:
+                    target_opt.click()
+                    return
+            visible_texts = dd.locator(".ant-select-item-option").all_inner_texts()
+            first_hour = int((visible_texts[0] if visible_texts else "12:00").split(":")[0])
+            dy = -220 if target_hour <= first_hour else 220
+            self.page.mouse.move(cx, cy)
+            self.page.mouse.wheel(0, dy)
+            time.sleep(0.1)
+
+        raise RuntimeError(f"Opsi jam tidak ditemukan di dropdown: {target_time}")
+
+    def submit_arena_tutup(self, aktivitas: str, target_date: str, start_hour: int, end_hour: int):
+        """Isi & submit form '+ Tambah' Arena Tutup di GoSport CMS (~1.5 detik)."""
+        t_start = f"{start_hour:02d}:00"
+        t_end = f"{end_hour:02d}:00"
+
+        btn_tambah = self.page.get_by_role("button", name=re.compile(r"Tambah", re.I)).first
+        btn_tambah.wait_for(state="visible", timeout=8000)
+        btn_tambah.click()
+
+        modal = self.page.locator(".ant-modal-content").last
+        modal.wait_for(state="visible", timeout=6000)
+        form = self.page.locator("#newInsert")
+
+        # 1. Lapangan / Aktivitas
+        form.locator(".ant-select .ant-select-selector").nth(0).click()
+        dd_lap = self.page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden)").last
+        dd_lap.wait_for(state="visible", timeout=5000)
+        dd_lap.locator(".ant-select-item-option").filter(has_text=aktivitas).first.click()
+
+        # 2. Dari (Tanggal + Jam) & Sampai (Tanggal + Jam)
+        self._select_date(form.locator(".ant-picker input").nth(0), target_date)
+        self._select_time(form.locator(".ant-select .ant-select-selector").nth(1), t_start)
+        self._select_date(form.locator(".ant-picker input").nth(1), target_date)
+        self._select_time(form.locator(".ant-select .ant-select-selector").nth(2), t_end)
+
+        # 3. Verifikasi nilai form sebelum klik Simpan
+        v_lap = form.locator(".ant-select").nth(0).locator(".ant-select-selection-item").inner_text().strip()
+        v_dm = form.locator(".ant-picker input").nth(0).input_value().strip()
+        v_jm = form.locator(".ant-select").nth(1).locator(".ant-select-selection-item").inner_text().strip()
+        v_ds = form.locator(".ant-picker input").nth(1).input_value().strip()
+        v_js = form.locator(".ant-select").nth(2).locator(".ant-select-selection-item").inner_text().strip()
+
+        if v_lap != aktivitas or v_dm != target_date or v_jm != t_start or v_ds != target_date or v_js != t_end:
+            try:
+                modal.get_by_role("button", name=re.compile(r"Batal|Cancel", re.I)).first.click()
+            except Exception:
+                pass
+            raise RuntimeError(
+                f"Verifikasi form tidak cocok: lap={v_lap!r}, dari={v_dm} {v_jm}, sampai={v_ds} {v_js}"
+            )
+
+        # 4. Klik Simpan & tunggu modal tertutup
+        modal.get_by_role("button", name=re.compile(r"Simpan", re.I)).first.click()
+        modal.wait_for(state="hidden", timeout=12000)
+        time.sleep(0.5)
+
+
+def init_firestore(sa_path: Path):
+    import firebase_admin
+    from firebase_admin import credentials, firestore
+
+    if not sa_path.exists():
+        raise SystemExit(f"ERROR: File service account tidak ditemukan: {sa_path}")
+    if not firebase_admin._apps:
+        firebase_admin.initialize_app(credentials.Certificate(str(sa_path)))
+    return firestore.client()
+
+
+def process_pending_groups(db, cms: GosportCmsSession, api_key: str, pending_docs: dict[str, dict]):
+    if not pending_docs:
+        return
+    groups = group_consecutive_slots(list(pending_docs.values()))
+    if not groups:
+        return
+
+    log(f"Memproses {len(pending_docs)} slot pending ({len(groups)} blok jadwal)...")
+
+    # Cache 1x baca tabel Ongoing Page 1 untuk seluruh batch ini (~0.5 detik)
+    t0 = time.perf_counter()
+    ongoing_slots = cms.get_page1_ongoing_slots()
+    upcoming_cache: dict[str, dict[int, dict]] = {}
+
+    for group in groups:
+        d_str = group["date"]
+        akt = group["aktivitas"]
+        hours = list(range(group["start_hour"], group["end_hour"] + 1))
+
+        # 1) Cek bentrok Booking Upcoming GoSport OpenAPI v2 khusus tanggal ini (~0.3 detik)
+        if d_str not in upcoming_cache:
+            upcoming_cache[d_str] = fetch_upcoming_for_date(api_key, d_str)
+        up_for_day = upcoming_cache[d_str]
+
+        up_conflicts = []
+        for h in hours:
+            if h in up_for_day:
+                b = up_for_day[h]
+                up_conflicts.append(f"{h:02d}:00 ({b['fullname']} • {b['status']})")
+
+        if up_conflicts:
+            reason = "Bentrok Booking Upcoming GoSport: " + ", ".join(up_conflicts)
+            log(f"BENTROK [{d_str} {group['start_hour']:02d}:00-{group['end_hour']:02d}:00] -> {reason}")
+            batch = db.batch()
+            for s in group["slots"]:
+                ref = db.collection("manual_closures").document(s["slot_id"])
+                batch.set(ref, {
+                    "gosport_status": "conflict_gosport",
+                    "gosport_sync_note": reason,
+                    "gosport_checked_at": now_wita_str(),
+                }, merge=True)
+            batch.commit()
+            continue
+
+        # 2) Cek apakah sudah tertutup di GoSport CMS (idempotent, anti-double-tutup!)
+        hours_to_close = [h for h in hours if (d_str, h) not in ongoing_slots]
+        if not hours_to_close:
+            log(f"SUDAH TERTUTUP [{d_str} {group['start_hour']:02d}:00-{group['end_hour']:02d}:00] -> tandai synced_gosport.")
+            batch = db.batch()
+            for s in group["slots"]:
+                ref = db.collection("manual_closures").document(s["slot_id"])
+                batch.set(ref, {
+                    "gosport_status": "synced_gosport",
+                    "gosport_synced_at": now_wita_str(),
+                    "gosport_sync_note": "Sudah tertutup di GoSport CMS",
+                }, merge=True)
+            batch.commit()
+            continue
+
+        # Jika sebagian jam sudah tutup dan sebagian belum, tutup rentang sisanya per blok berurutan
+        sub_ranges: list[tuple[int, int]] = []
+        for h in hours_to_close:
+            if sub_ranges and sub_ranges[-1][1] + 1 == h:
+                sub_ranges[-1] = (sub_ranges[-1][0], h)
+            else:
+                sub_ranges.append((h, h))
+
+        try:
+            for sh, eh in sub_ranges:
+                cms.submit_arena_tutup(akt, d_str, sh, eh)
+                for h in range(sh, eh + 1):
+                    ongoing_slots.add((d_str, h))
+            elapsed = time.perf_counter() - t0
+            log(
+                f"SUKSES TUTUP GOSPORT [{d_str} {group['start_hour']:02d}:00-{group['end_hour']:02d}:00] "
+                f"({group['slots'][0].get('nama_booking', '-')}) dalam {elapsed:.1f} detik!"
+            )
+
+            batch = db.batch()
+            for s in group["slots"]:
+                ref = db.collection("manual_closures").document(s["slot_id"])
+                batch.set(ref, {
+                    "gosport_status": "synced_gosport",
+                    "gosport_synced_at": now_wita_str(),
+                    "gosport_sync_note": "Ditutup otomatis di GoSport CMS",
+                }, merge=True)
+            batch.commit()
+            save_local_note(group)
+        except Exception as exc:
+            log(f"ERROR tutup [{d_str} {group['start_hour']:02d}:00-{group['end_hour']:02d}:00]: {exc}")
+
+
+def main():
+    load_dotenv(DEFAULT_ENV_PATH)
+
+    parser = argparse.ArgumentParser(description="Real-time GoSport CMS Auto-Close Worker (~2-3 detik)")
+    parser.add_argument("--once", action="store_true", help="Proses antrean pending_gosport 1x lalu keluar")
+    parser.add_argument("--headless", action="store_true", help="Jalankan browser tanpa jendela (hanya setelah pernah login 1x)")
+    parser.add_argument("--sa-path", default=str(DEFAULT_SA_PATH))
+    parser.add_argument("--profile-dir", default=str(DEFAULT_PROFILE_DIR))
+    args = parser.parse_args()
+
+    api_key = os.environ.get("GOSPORT_API_KEY", "").strip()
+    if not api_key:
+        log("PERINGATAN: GOSPORT_API_KEY kosong — cek bentrok Upcoming akan dilewati!")
+
+    db = init_firestore(Path(args.sa_path))
+    cms = GosportCmsSession(Path(args.profile_dir), headless=args.headless)
+    cms.start()
+
+    from google.cloud.firestore_v1.base_query import FieldFilter
+
+    pending_query = db.collection("manual_closures").where(
+        filter=FieldFilter("gosport_status", "==", "pending_gosport")
+    )
+
+    if args.once:
+        docs = {d.id: {**d.to_dict(), "slot_id": d.id} for d in pending_query.stream()}
+        if not docs:
+            log("Tidak ada jadwal pending_gosport saat ini.")
+        else:
+            process_pending_groups(db, cms, api_key, docs)
+        cms.stop()
+        return
+
+    event_q: queue.Queue[dict[str, dict]] = queue.Queue()
+
+    def on_snapshot(col_snapshot, changes, read_time):
+        docs = {}
+        for doc in col_snapshot:
+            data = doc.to_dict() or {}
+            data["slot_id"] = doc.id
+            docs[doc.id] = data
+        if docs:
+            event_q.put(docs)
+
+    watch = pending_query.on_snapshot(on_snapshot)
+    log("Worker AKTIF & STANDBY! Menunggu booking baru (gosport_status == 'pending_gosport') secara real-time...")
+
+    try:
+        while True:
+            try:
+                latest_docs = event_q.get(timeout=1.0)
+            except queue.Empty:
+                continue
+
+            # Debounce 0.8 detik agar booking 2-4 jam berurutan dari Admin/Midtrans terkumpul dalam 1 blok
+            time.sleep(0.8)
+            while True:
+                try:
+                    latest_docs = event_q.get_nowait()
+                except queue.Empty:
+                    break
+
+            try:
+                process_pending_groups(db, cms, api_key, latest_docs)
+            except Exception as exc:
+                log(f"Kesalahan saat memproses antrean: {exc}")
+                time.sleep(3)
+    except KeyboardInterrupt:
+        log("Worker dihentikan oleh pengguna.")
+    finally:
+        try:
+            watch.unsubscribe()
+        except Exception:
+            pass
+        cms.stop()
+
+
+if __name__ == "__main__":
+    main()
