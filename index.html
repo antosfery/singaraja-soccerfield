@@ -134,7 +134,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261214ad" />
+  <link rel="stylesheet" href="./styles.css?v=20261214ae" />
 </head>
 <body class="header-over-hero">
   <!-- ========================================================================
@@ -712,6 +712,7 @@
               <button id="btnAdminVouchers" class="pill pill-promo" type="button">🎟️ Promo</button>
               <button id="btnAdminClubs" class="pill pill-club" type="button">🏆 Club 1 Thn</button>
               <button id="btnAdminLoyalty" class="pill pill-loyalty" type="button">🏅 Stempel</button>
+              <button id="btnAdminPhotos" class="pill pill-photos" type="button">📸 Foto Drive</button>
               <button id="btnAdminLogoutAlt" class="pill pill-logout" type="button">🚪 Logout</button>
             </div>
           </div>
@@ -1493,8 +1494,134 @@
     </div>
   </div>
 
+  <!-- ========================================================================
+       VIEW 4: HALAMAN PRIVAT FOTO PERTANDINGAN (?foto=TOKEN — Hanya Pemilik Link!)
+       ======================================================================== -->
+  <section id="privatePhotoView" class="private-photo-view hidden" aria-label="Foto Pertandingan Privat">
+    <div class="private-photo-card">
+      <div class="pp-brand-row">
+        <img src="./assets/logo-mark.png?v=20261214l" alt="Singaraja Soccerfield" width="42" height="42" />
+        <div>
+          <div class="pp-brand-name">SINGARAJA SOCCERFIELD</div>
+          <div class="pp-brand-tag">🔒 LINK PRIVAT FOTO PERTANDINGAN</div>
+        </div>
+      </div>
+
+      <div id="ppLoadingState" class="pp-state-box">
+        <div class="pp-spinner"></div>
+        <p>Memeriksa status upload foto Anda...</p>
+      </div>
+
+      <div id="ppErrorState" class="pp-state-box hidden">
+        <div class="pp-big-icon">⚠️</div>
+        <h3>Link Foto Tidak Ditemukan</h3>
+        <p id="ppErrorMsg">Link mungkin salah atau sudah dihapus oleh Admin.</p>
+      </div>
+
+      <div id="ppContentState" class="hidden">
+        <div class="pp-session-meta">
+          <div class="pp-session-date" id="ppDate">-</div>
+          <div class="pp-session-time" id="ppTime">-</div>
+          <div class="pp-session-customer hidden" id="ppCustomer"></div>
+        </div>
+
+        <!-- Saat Masih Upload (0% - 99%) -->
+        <div id="ppUploadingBox" class="pp-progress-box">
+          <div class="pp-progress-head">
+            <span class="pp-upload-label"><span class="pp-dot-pulse"></span> Sedang Upload ke Google Drive...</span>
+            <strong class="pp-pct" id="ppPercent">0%</strong>
+          </div>
+          <div class="pp-bar-track">
+            <div class="pp-bar-fill" id="ppBarFill" style="width: 0%;"></div>
+          </div>
+          <div class="pp-file-count" id="ppFileCount">Menyiapkan foto pertandingan Anda...</div>
+          <button type="button" class="btn btn-locked-drive btn-block" disabled>
+            🔒 Link Google Drive Terbuka Otomatis Saat 100%
+          </button>
+          <p class="pp-auto-hint">Halaman ini otomatis mengecek setiap 5 detik — biarkan terbuka, tombol akan menyala sendiri begitu 100%!</p>
+        </div>
+
+        <!-- Saat Sudah 100% Terupload di Google Drive -->
+        <div id="ppReadyBox" class="pp-ready-box hidden">
+          <div class="pay-success-icon">✓</div>
+          <h3>Foto Anda 100% Siap Diunduh!</h3>
+          <p id="ppReadySub">Seluruh foto pertandingan Anda sudah lengkap di Google Drive.</p>
+          <a id="btnOpenPrivateDrive" class="btn-lime btn-lime-full" href="#" target="_blank" rel="noopener">
+            <span>📂 Buka Folder Google Drive &amp; Unduh Foto</span>
+            <svg class="icon-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M7 7h10v10"></path><path d="M7 17 17 7"></path>
+            </svg>
+          </a>
+        </div>
+      </div>
+
+      <div class="pp-footer-note">
+        <span>Hanya jadwal Anda yang ditampilkan pada link privat ini.</span>
+        <button type="button" id="btnExitPrivatePhoto" class="link-mini-btn" style="color:var(--lime);">← Ke Beranda Web</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Modal Admin: Kelola Foto Google Drive Privat -->
+  <div id="adminPhotosModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="adminPhotosTitle">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="adminPhotosTitle">📸 Foto Google Drive Privat (Admin)</h3>
+          <span class="muted" id="adminPhotosSummary">Buat link unik per jam main — terkunci loading sampai 100% terupload di Drive.</span>
+        </div>
+        <button class="btn-icon" id="btnCloseAdminPhotos" type="button" aria-label="Tutup">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="photoSessionCreateForm" class="admin-subform">
+          <div class="admin-form-grid">
+            <div class="form-row">
+              <label for="pDate" class="field-label">Tanggal Main *</label>
+              <input id="pDate" type="date" required />
+            </div>
+            <div class="form-row">
+              <label for="pTimeRange" class="field-label">Jam Main *</label>
+              <input id="pTimeRange" type="text" placeholder="Contoh: 20:00 - 21:00" required />
+            </div>
+            <div class="form-row">
+              <label for="pCustomerName" class="field-label">Nama Pemesan / Tim (opsional)</label>
+              <input id="pCustomerName" type="text" placeholder="Contoh: Buleleng FC" />
+            </div>
+            <div class="form-row">
+              <label for="pCustomerPhone" class="field-label">No WA Pelanggan (opsional)</label>
+              <input id="pCustomerPhone" type="tel" placeholder="081234567890" />
+            </div>
+            <div class="form-row" style="grid-column: 1 / -1;">
+              <label for="pDriveUrl" class="field-label">Link Folder Google Drive (Klik kanan folder di Drive Desktop → Copy link) *</label>
+              <input id="pDriveUrl" type="text" placeholder="https://drive.google.com/drive/folders/..." required />
+            </div>
+            <div class="form-row">
+              <label for="pTotalFiles" class="field-label">Perkiraan Jumlah Foto (opsional)</label>
+              <input id="pTotalFiles" type="number" min="0" placeholder="Contoh: 50" />
+            </div>
+            <div class="form-row">
+              <label for="pInitStatus" class="field-label">Status Awal</label>
+              <select id="pInitStatus">
+                <option value="uploading">⏳ Sedang Upload (0% — Link masih terkunci)</option>
+                <option value="ready">✅ Sudah 100% Siap (Langsung bisa dibuka)</option>
+              </select>
+            </div>
+          </div>
+          <div id="adminPhotosError" class="alert alert-danger hidden"></div>
+          <button id="btnCreatePhotoSession" class="btn-lime btn-lime-sm" type="submit">📸 Buat Link Foto Privat</button>
+        </form>
+
+        <div class="admin-members-toolbar">
+          <span class="muted" style="flex:1;">Tip: Jalankan <code>Jalankan_Sync_Foto_Drive.bat</code> di laptop lapangan agar progress % otomatis naik sampai 100%!</span>
+          <button id="btnRefreshAdminPhotos" class="btn btn-outline btn-sm" type="button">↻ Refresh</button>
+        </div>
+        <div id="adminPhotosList" class="admin-members-list"></div>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261214ac"></script>
+  <script type="module" src="./app.js?v=20261214ae"></script>
 </body>
 </html>

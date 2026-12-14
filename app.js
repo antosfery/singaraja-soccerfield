@@ -51,6 +51,9 @@ const state = {
   adminClubs: [],
   activeClubId: null,
   adminLoyaltyCards: [],
+  adminPhotoSessions: [],
+  privatePhotoToken: null,
+  privatePhotoPollTimer: null,
   appliedPromo: null, // { kind: "voucher" | "loyalty", code, label, type, value, maxDiscount, customBenefit, loyaltyPhone }
   checkedLoyaltyCard: null
 };
@@ -70,6 +73,7 @@ const el = {
   btnAdminVouchers: document.getElementById("btnAdminVouchers"),
   btnAdminClubs: document.getElementById("btnAdminClubs"),
   btnAdminLoyalty: document.getElementById("btnAdminLoyalty"),
+  btnAdminPhotos: document.getElementById("btnAdminPhotos"),
   btnAdminLogoutAlt: document.getElementById("btnAdminLogoutAlt"),
   btnNavLoyalty: document.getElementById("btnNavLoyalty"),
   btnHomeOpenLoyalty: document.getElementById("btnHomeOpenLoyalty"),
@@ -148,6 +152,37 @@ const el = {
   adminLoyaltySearch: document.getElementById("adminLoyaltySearch"),
   btnRefreshAdminLoyalty: document.getElementById("btnRefreshAdminLoyalty"),
   adminLoyaltyList: document.getElementById("adminLoyaltyList"),
+  privatePhotoView: document.getElementById("privatePhotoView"),
+  ppLoadingState: document.getElementById("ppLoadingState"),
+  ppErrorState: document.getElementById("ppErrorState"),
+  ppErrorMsg: document.getElementById("ppErrorMsg"),
+  ppContentState: document.getElementById("ppContentState"),
+  ppDate: document.getElementById("ppDate"),
+  ppTime: document.getElementById("ppTime"),
+  ppCustomer: document.getElementById("ppCustomer"),
+  ppUploadingBox: document.getElementById("ppUploadingBox"),
+  ppPercent: document.getElementById("ppPercent"),
+  ppBarFill: document.getElementById("ppBarFill"),
+  ppFileCount: document.getElementById("ppFileCount"),
+  ppReadyBox: document.getElementById("ppReadyBox"),
+  ppReadySub: document.getElementById("ppReadySub"),
+  btnOpenPrivateDrive: document.getElementById("btnOpenPrivateDrive"),
+  btnExitPrivatePhoto: document.getElementById("btnExitPrivatePhoto"),
+  adminPhotosModal: document.getElementById("adminPhotosModal"),
+  adminPhotosSummary: document.getElementById("adminPhotosSummary"),
+  btnCloseAdminPhotos: document.getElementById("btnCloseAdminPhotos"),
+  photoSessionCreateForm: document.getElementById("photoSessionCreateForm"),
+  pDate: document.getElementById("pDate"),
+  pTimeRange: document.getElementById("pTimeRange"),
+  pCustomerName: document.getElementById("pCustomerName"),
+  pCustomerPhone: document.getElementById("pCustomerPhone"),
+  pDriveUrl: document.getElementById("pDriveUrl"),
+  pTotalFiles: document.getElementById("pTotalFiles"),
+  pInitStatus: document.getElementById("pInitStatus"),
+  adminPhotosError: document.getElementById("adminPhotosError"),
+  btnCreatePhotoSession: document.getElementById("btnCreatePhotoSession"),
+  btnRefreshAdminPhotos: document.getElementById("btnRefreshAdminPhotos"),
+  adminPhotosList: document.getElementById("adminPhotosList"),
   adminMembersModal: document.getElementById("adminMembersModal"),
   adminMembersSummary: document.getElementById("adminMembersSummary"),
   btnCloseAdminMembers: document.getElementById("btnCloseAdminMembers"),
@@ -465,8 +500,16 @@ async function initApp() {
     `Halo Admin ${APP_CONFIG.arenaName}, saya mau tanya jadwal booking lapangan.`
   );
 
-  runIntroSplash();
   bindUIEvents();
+
+  // Cek apakah dibuka via link privat foto (?foto=TOKEN)
+  const fotoToken = new URLSearchParams(window.location.search).get("foto");
+  if (fotoToken && fotoToken.trim()) {
+    if (el.introSplash) el.introSplash.classList.add("is-done");
+    openPrivatePhotoPage(fotoToken.trim());
+  } else {
+    runIntroSplash();
+  }
 
   if (state.useFirebase) {
     await initFirebaseMode();
@@ -3370,6 +3413,332 @@ function exportCsv() {
 }
 
 // ============================================================================
+// FOTO GOOGLE DRIVE PRIVAT (?foto=TOKEN & ADMIN MANAGER)
+// ============================================================================
+
+function buildPrivatePhotoUrl(token) {
+  return `https://singarajasoccerfield.my.id/?foto=${encodeURIComponent(token)}`;
+}
+
+function stopPrivatePhotoPolling() {
+  if (state.privatePhotoPollTimer) {
+    clearInterval(state.privatePhotoPollTimer);
+    state.privatePhotoPollTimer = null;
+  }
+}
+
+function openPrivatePhotoPage(token) {
+  if (!el.privatePhotoView) return;
+  state.privatePhotoToken = token;
+  el.privatePhotoView.classList.remove("hidden");
+  el.ppLoadingState.classList.remove("hidden");
+  el.ppErrorState.classList.add("hidden");
+  el.ppContentState.classList.add("hidden");
+  document.body.style.overflow = "hidden";
+
+  stopPrivatePhotoPolling();
+  fetchPrivatePhotoSession(token, true);
+  state.privatePhotoPollTimer = setInterval(() => {
+    if (state.privatePhotoToken === token) {
+      fetchPrivatePhotoSession(token, false);
+    }
+  }, 5000);
+}
+
+function closePrivatePhotoPage() {
+  stopPrivatePhotoPolling();
+  state.privatePhotoToken = null;
+  if (el.privatePhotoView) el.privatePhotoView.classList.add("hidden");
+  document.body.style.overflow = "";
+  try {
+    const u = new URL(window.location.href);
+    u.searchParams.delete("foto");
+    window.history.replaceState({}, "", u.pathname + u.search + u.hash);
+  } catch {}
+}
+
+async function fetchPrivatePhotoSession(token, isInitial = false) {
+  try {
+    const resp = await fetch(`${getVercelApiBase()}/api/photo-sessions?token=${encodeURIComponent(token)}`, {
+      cache: "no-store"
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok || !data.session) {
+      if (isInitial || resp.status === 404 || resp.status === 400) {
+        stopPrivatePhotoPolling();
+        el.ppLoadingState.classList.add("hidden");
+        el.ppContentState.classList.add("hidden");
+        el.ppErrorState.classList.remove("hidden");
+        el.ppErrorMsg.textContent = data.error || "Link foto tidak ditemukan atau sudah dihapus oleh Admin.";
+      }
+      return;
+    }
+    renderPrivatePhotoSession(data.session);
+  } catch {
+    if (isInitial) {
+      el.ppLoadingState.classList.add("hidden");
+      el.ppContentState.classList.add("hidden");
+      el.ppErrorState.classList.remove("hidden");
+      el.ppErrorMsg.textContent = "Koneksi sedang bermasalah. Coba muat ulang halaman ini sebentar lagi.";
+    }
+  }
+}
+
+function renderPrivatePhotoSession(s) {
+  el.ppLoadingState.classList.add("hidden");
+  el.ppErrorState.classList.add("hidden");
+  el.ppContentState.classList.remove("hidden");
+
+  el.ppDate.textContent = s.date ? formatDateLong(s.date) : "-";
+  el.ppTime.textContent = `🕒 Jam Main: ${s.time_range || "-"} WITA`;
+  if (s.customer_name) {
+    el.ppCustomer.textContent = `Tim / Pemesan: ${s.customer_name}`;
+    el.ppCustomer.classList.remove("hidden");
+  } else {
+    el.ppCustomer.classList.add("hidden");
+  }
+
+  const isReady = s.status === "ready" && Number(s.progress) >= 100 && Boolean(s.drive_url);
+  if (isReady) {
+    stopPrivatePhotoPolling();
+    el.ppUploadingBox.classList.add("hidden");
+    el.ppReadyBox.classList.remove("hidden");
+    const countInfo = s.total_files > 0
+      ? `Total ${s.total_files} file foto/video pertandingan Anda sudah 100% lengkap di Google Drive.`
+      : "Seluruh foto pertandingan Anda sudah 100% lengkap di Google Drive.";
+    el.ppReadySub.textContent = countInfo;
+    el.btnOpenPrivateDrive.href = s.drive_url;
+  } else {
+    const pct = Math.max(0, Math.min(99, Math.round(Number(s.progress || 0))));
+    el.ppReadyBox.classList.add("hidden");
+    el.ppUploadingBox.classList.remove("hidden");
+    el.ppPercent.textContent = `${pct}%`;
+    el.ppBarFill.style.width = `${Math.max(4, pct)}%`;
+    if (s.total_files > 0 && s.uploaded_count > 0) {
+      el.ppFileCount.textContent = `${s.uploaded_count} / ${s.total_files} file sedang terupload ke Google Drive...`;
+    } else if (s.uploaded_count > 0) {
+      el.ppFileCount.textContent = `${s.uploaded_count} file terdeteksi sedang diupload ke Google Drive...`;
+    } else if (pct > 0) {
+      el.ppFileCount.textContent = `Proses upload Google Drive berjalan (${pct}%)...`;
+    } else {
+      el.ppFileCount.textContent = "Fotografer sedang menyiapkan & mengupload foto ke Google Drive...";
+    }
+    el.btnOpenPrivateDrive.href = "#";
+  }
+}
+
+async function openAdminPhotosModal() {
+  if (!state.adminUser || !el.adminPhotosModal) return;
+  el.adminPhotosModal.classList.remove("hidden");
+  el.adminPhotosError.classList.add("hidden");
+  if (el.pDate && !el.pDate.value) el.pDate.value = getTodayWitaStr();
+  await loadAdminPhotoSessions();
+}
+
+async function loadAdminPhotoSessions() {
+  if (!el.adminPhotosList) return;
+  el.adminPhotosList.innerHTML = `<div class="empty-state">Memuat daftar sesi foto Google Drive...</div>`;
+  try {
+    const token = await getCurrentIdToken();
+    const resp = await fetch(`${getVercelApiBase()}/api/photo-sessions`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store"
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok) throw new Error(data.error || "Gagal memuat sesi foto.");
+    state.adminPhotoSessions = data.sessions || [];
+    const readyCount = state.adminPhotoSessions.filter((s) => s.status === "ready" && Number(s.progress) >= 100).length;
+    el.adminPhotosSummary.textContent = `${state.adminPhotoSessions.length} sesi foto privat • ${readyCount} siap 100%`;
+    renderAdminPhotoSessions();
+  } catch (err) {
+    el.adminPhotosList.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function handleCreatePhotoSession(ev) {
+  ev.preventDefault();
+  el.adminPhotosError.classList.add("hidden");
+  const date = (el.pDate.value || "").trim();
+  const time_range = (el.pTimeRange.value || "").trim();
+  const customer_name = (el.pCustomerName.value || "").trim();
+  const customer_phone = (el.pCustomerPhone.value || "").trim();
+  const drive_url = (el.pDriveUrl.value || "").trim();
+  const total_files = Number(el.pTotalFiles.value || 0);
+  const initStatus = el.pInitStatus.value || "uploading";
+
+  el.btnCreatePhotoSession.disabled = true;
+  el.btnCreatePhotoSession.textContent = "Membuat Link...";
+  try {
+    const token = await getCurrentIdToken();
+    const resp = await fetch(`${getVercelApiBase()}/api/photo-sessions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        op: "create",
+        date,
+        time_range,
+        customer_name,
+        customer_phone,
+        drive_url,
+        total_files,
+        status: initStatus,
+        progress: initStatus === "ready" ? 100 : 0
+      })
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok) throw new Error(data.error || "Gagal membuat link foto.");
+
+    const privateLink = buildPrivatePhotoUrl(data.session.token);
+    try { await navigator.clipboard.writeText(privateLink); } catch {}
+    el.pTimeRange.value = "";
+    el.pCustomerName.value = "";
+    el.pCustomerPhone.value = "";
+    el.pDriveUrl.value = "";
+    el.pTotalFiles.value = "";
+    el.pInitStatus.value = "uploading";
+    await loadAdminPhotoSessions();
+    showToast("📸 Link foto privat dibuat & otomatis disalin ke clipboard!");
+  } catch (err) {
+    el.adminPhotosError.textContent = err.message;
+    el.adminPhotosError.classList.remove("hidden");
+  } finally {
+    el.btnCreatePhotoSession.disabled = false;
+    el.btnCreatePhotoSession.textContent = "📸 Buat Link Foto Privat";
+  }
+}
+
+function renderAdminPhotoSessions() {
+  if (!el.adminPhotosList) return;
+  if (!state.adminPhotoSessions.length) {
+    el.adminPhotosList.innerHTML = `<div class="empty-state">Belum ada sesi foto privat. Buat di form atas atau langsung dari laptop lapangan.</div>`;
+    return;
+  }
+  el.adminPhotosList.innerHTML = state.adminPhotoSessions.map((s) => {
+    const pct = Math.max(0, Math.min(100, Math.round(Number(s.progress || 0))));
+    const isReady = s.status === "ready" && pct >= 100;
+    const privUrl = buildPrivatePhotoUrl(s.token);
+    const fileTxt = s.total_files > 0 ? ` • ${s.uploaded_count || 0}/${s.total_files} file` : (s.uploaded_count > 0 ? ` • ${s.uploaded_count} file` : "");
+    return `
+      <div class="admin-member-card" data-photo-token="${escapeHtml(s.token)}">
+        <div class="admin-member-head">
+          <div>
+            <strong>${escapeHtml(s.date ? formatDateLong(s.date) : "-")} • ${escapeHtml(s.time_range || "-")}</strong>
+            <div class="muted">${escapeHtml(s.customer_name || "Tanpa nama tim")}${s.customer_phone ? ` • ${escapeHtml(s.customer_phone)}` : ""}${fileTxt}</div>
+          </div>
+          <span class="member-role-badge ${isReady ? "is-special" : ""}">
+            ${isReady ? "✅ 100% Siap Dibuka" : `⏳ Upload ${pct}% (Terkunci)`}
+          </span>
+        </div>
+        <div class="photo-link-box">
+          <span>${escapeHtml(privUrl)}</span>
+          <button type="button" class="btn btn-outline btn-sm" data-p-action="copy">📋 Salin</button>
+          <button type="button" class="btn btn-wa btn-sm" data-p-action="wa">💬 Kirim WA</button>
+        </div>
+        <div class="muted" style="font-size:0.74rem;">
+          Token Laptop: <code>${escapeHtml(s.token)}</code> • Drive: <a href="${escapeHtml(s.drive_url || "#")}" target="_blank" rel="noopener" style="color:var(--primary-dark);">Buka Folder Asli ↗</a>
+        </div>
+        <div class="admin-member-actions" style="flex-wrap:wrap;gap:6px;">
+          <button type="button" class="btn btn-outline btn-sm" data-p-action="pct" data-p-val="25">25%</button>
+          <button type="button" class="btn btn-outline btn-sm" data-p-action="pct" data-p-val="50">50%</button>
+          <button type="button" class="btn btn-outline btn-sm" data-p-action="pct" data-p-val="75">75%</button>
+          ${isReady
+            ? `<button type="button" class="btn btn-outline btn-sm" data-p-action="lock">🔒 Kunci Lagi (0%)</button>`
+            : `<button type="button" class="btn btn-primary btn-sm" data-p-action="ready">✅ Selesai 100% (Buka Link)</button>`}
+          <button type="button" class="btn btn-outline btn-sm" data-p-action="preview">👁️ Tes Buka</button>
+          <button type="button" class="btn btn-danger-outline btn-sm" data-p-action="delete">Hapus</button>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+async function handleAdminPhotoAction(ev) {
+  const btn = ev.target.closest("[data-p-action]");
+  if (!btn) return;
+  const card = btn.closest("[data-photo-token]");
+  const tokenKey = card?.dataset.photoToken;
+  if (!tokenKey) return;
+  const session = state.adminPhotoSessions.find((x) => x.token === tokenKey);
+  if (!session) return;
+
+  const act = btn.dataset.pAction;
+  const privUrl = buildPrivatePhotoUrl(tokenKey);
+
+  if (act === "copy") {
+    try {
+      await navigator.clipboard.writeText(privUrl);
+      showToast("Link privat berhasil disalin!");
+    } catch {
+      prompt("Salin link privat berikut:", privUrl);
+    }
+    return;
+  }
+
+  if (act === "preview") {
+    el.adminPhotosModal.classList.add("hidden");
+    openPrivatePhotoPage(tokenKey);
+    return;
+  }
+
+  if (act === "wa") {
+    const isReady = session.status === "ready" && Number(session.progress) >= 100;
+    const namaLine = session.customer_name ? ` (${session.customer_name})` : "";
+    const statusLine = isReady
+      ? `Semua foto sudah 100% terupload dan langsung bisa dibuka sekarang!`
+      : `Foto saat ini sedang proses upload ke Google Drive. Begitu mencapai 100%, tombol Google Drive pada link di bawah akan terbuka otomatis.`;
+    const msg =
+      `Halo${namaLine}! 📸\n` +
+      `Berikut link PRIVAT foto pertandingan Anda di *${APP_CONFIG.arenaName}*:\n\n` +
+      `📅 Tanggal: ${session.date ? formatDateLong(session.date) : "-"}\n` +
+      `🕒 Jam Main: ${session.time_range || "-"} WITA\n\n` +
+      `🔗 Link Foto Privat:\n${privUrl}\n\n` +
+      `${statusLine}\n` +
+      `🔒 Link ini khusus sesi main Anda (foto jam lain tidak ditampilkan). Terima kasih sudah bermain! ⚽`;
+    const waUrl = session.customer_phone
+      ? buildWaUrl(session.customer_phone, msg)
+      : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    window.open(waUrl, "_blank", "noopener");
+    return;
+  }
+
+  let body = null;
+  if (act === "delete") {
+    if (!confirm(`Hapus link foto privat untuk ${session.date} (${session.time_range})?`)) return;
+    body = { op: "delete", token: tokenKey };
+  } else if (act === "ready") {
+    body = { op: "update_progress", token: tokenKey, progress: 100, status: "ready" };
+  } else if (act === "lock") {
+    body = { op: "update_progress", token: tokenKey, progress: 0, status: "uploading" };
+  } else if (act === "pct") {
+    const val = Number(btn.dataset.pVal || 0);
+    body = { op: "update_progress", token: tokenKey, progress: val, status: "uploading" };
+  }
+  if (!body) return;
+
+  btn.disabled = true;
+  try {
+    const idToken = await getCurrentIdToken();
+    const resp = await fetch(`${getVercelApiBase()}/api/photo-sessions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
+      body: JSON.stringify(body)
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok) throw new Error(data.error || "Gagal memperbarui sesi foto.");
+    await loadAdminPhotoSessions();
+    showToast(
+      act === "ready" ? "✅ Upload ditandai 100% — Link Drive pelanggan langsung terbuka!" :
+      act === "lock" ? "🔒 Link kembali dikunci (0%)." :
+      act === "delete" ? "Sesi foto dihapus." :
+      `Progress diperbarui ke ${body.progress}%.`
+    );
+  } catch (err) {
+    showToast(err.message);
+    btn.disabled = false;
+  }
+}
+
+// ============================================================================
 // EVENTS
 // ============================================================================
 
@@ -3565,6 +3934,19 @@ function bindUIEvents() {
   if (el.btnAdminVouchers) el.btnAdminVouchers.addEventListener("click", openAdminVouchersModal);
   if (el.btnAdminClubs) el.btnAdminClubs.addEventListener("click", openAdminClubsModal);
   if (el.btnAdminLoyalty) el.btnAdminLoyalty.addEventListener("click", openAdminLoyaltyModal);
+  if (el.btnAdminPhotos) el.btnAdminPhotos.addEventListener("click", openAdminPhotosModal);
+
+  // Halaman Privat Foto (?foto=TOKEN) & Admin Foto Drive events
+  if (el.btnExitPrivatePhoto) el.btnExitPrivatePhoto.addEventListener("click", closePrivatePhotoPage);
+  if (el.btnCloseAdminPhotos) el.btnCloseAdminPhotos.addEventListener("click", () => el.adminPhotosModal.classList.add("hidden"));
+  if (el.adminPhotosModal) {
+    el.adminPhotosModal.addEventListener("click", (ev) => {
+      if (ev.target === el.adminPhotosModal) el.adminPhotosModal.classList.add("hidden");
+    });
+  }
+  if (el.photoSessionCreateForm) el.photoSessionCreateForm.addEventListener("submit", handleCreatePhotoSession);
+  if (el.btnRefreshAdminPhotos) el.btnRefreshAdminPhotos.addEventListener("click", loadAdminPhotoSessions);
+  if (el.adminPhotosList) el.adminPhotosList.addEventListener("click", handleAdminPhotoAction);
 
   // Promo & Loyalty di Keranjang & Pelanggan
   if (el.btnApplyVoucher) el.btnApplyVoucher.addEventListener("click", handleApplyCartVoucher);

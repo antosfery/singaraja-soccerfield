@@ -1163,6 +1163,8 @@ body.is-admin .schedule-view .community-banner { max-width: none; }
 .pill-club:hover { background: #b45309; border-color: #b45309; color: #ffffff; }
 .pill-loyalty { background: #ecfdf5; border-color: #6ee7b7; color: #047857; font-weight: 800; }
 .pill-loyalty:hover { background: #047857; border-color: #047857; color: #ffffff; }
+.pill-photos { background: #f0f9ff; border-color: #38bdf8; color: #0284c7; font-weight: 800; }
+.pill-photos:hover { background: #0284c7; border-color: #0284c7; color: #ffffff; }
 .pill-logout { background: #fef2f2; border-color: #fca5a5; color: #b91c1c; font-weight: 700; }
 .pill-logout:hover { background: #dc2626; border-color: #dc2626; color: #ffffff; }
 
@@ -1817,6 +1819,118 @@ body.has-booking-bar .fab-wa { bottom: 92px; }
 }
 @media (max-width: 600px) {
   .admin-form-grid, .club-dates-grid { grid-template-columns: 1fr; }
+}
+
+/* ============================================================================
+   VIEW 4: HALAMAN PRIVAT FOTO PERTANDINGAN (?foto=TOKEN)
+   ============================================================================ */
+.private-photo-view {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: radial-gradient(circle at top, #10203a 0%, #070b12 65%, #000000 100%);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  padding: 20px 16px;
+  overflow-y: auto;
+}
+.private-photo-card {
+  width: 100%;
+  max-width: 460px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(147, 213, 255, 0.32);
+  border-radius: 24px;
+  padding: 24px 22px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.pp-brand-row { display: flex; align-items: center; gap: 12px; }
+.pp-brand-row img { border-radius: 12px; box-shadow: 0 4px 16px rgba(122, 200, 251, 0.35); }
+.pp-brand-name { font-size: 0.92rem; font-weight: 900; letter-spacing: 0.04em; }
+.pp-brand-tag { font-size: 0.68rem; font-weight: 800; letter-spacing: 0.12em; color: var(--lime); margin-top: 2px; }
+.pp-state-box { text-align: center; padding: 18px 8px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.pp-state-box h3 { margin: 0; font-size: 1.08rem; }
+.pp-state-box p { margin: 0; font-size: 0.84rem; color: rgba(255, 255, 255, 0.72); }
+.pp-big-icon { font-size: 2.2rem; }
+.pp-spinner {
+  width: 38px; height: 38px; border-radius: 50%;
+  border: 3px solid rgba(147, 213, 255, 0.22);
+  border-top-color: var(--lime);
+  animation: ppSpin 0.85s linear infinite;
+}
+@keyframes ppSpin { to { transform: rotate(360deg); } }
+
+.pp-session-meta {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  padding: 14px 16px;
+  text-align: center;
+}
+.pp-session-date { font-size: 1.08rem; font-weight: 900; color: #ffffff; }
+.pp-session-time { font-size: 0.92rem; font-weight: 800; color: var(--lime); margin-top: 3px; }
+.pp-session-customer { font-size: 0.8rem; color: rgba(255, 255, 255, 0.78); margin-top: 5px; }
+
+.pp-progress-box { display: flex; flex-direction: column; gap: 11px; margin-top: 14px; }
+.pp-progress-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pp-upload-label { display: inline-flex; align-items: center; gap: 8px; font-size: 0.84rem; font-weight: 700; }
+.pp-dot-pulse {
+  width: 9px; height: 9px; border-radius: 50%; background: var(--lime);
+  box-shadow: 0 0 0 4px rgba(147, 213, 255, 0.28);
+  animation: ppPulse 1.3s ease-in-out infinite;
+}
+@keyframes ppPulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.8); } }
+.pp-pct { font-size: 1.25rem; font-weight: 900; color: var(--lime); }
+.pp-bar-track {
+  width: 100%; height: 12px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+.pp-bar-fill {
+  height: 100%; border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8 0%, #93d5ff 50%, #e0f2fe 100%);
+  background-size: 200% 100%;
+  animation: ppShimmer 1.8s linear infinite;
+  transition: width 0.5s ease;
+}
+@keyframes ppShimmer { from { background-position: 200% 0; } to { background-position: 0% 0; } }
+.pp-file-count { font-size: 0.78rem; color: rgba(255, 255, 255, 0.76); text-align: center; }
+.btn-locked-drive {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1.5px dashed rgba(255, 255, 255, 0.28);
+  color: rgba(255, 255, 255, 0.56);
+  border-radius: 999px;
+  cursor: not-allowed;
+}
+.pp-auto-hint { margin: 0; font-size: 0.72rem; color: rgba(255, 255, 255, 0.58); text-align: center; }
+
+.pp-ready-box { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 14px; }
+.pp-ready-box h3 { margin: 0; font-size: 1.15rem; font-weight: 900; }
+.pp-ready-box p { margin: 0 0 6px; font-size: 0.82rem; color: rgba(255, 255, 255, 0.78); }
+
+.pp-footer-note {
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.72rem;
+  color: rgba(255, 255, 255, 0.55);
+}
+.photo-link-box {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  padding: 6px 9px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.72rem;
+  color: #0369a1;
+  word-break: break-all;
 }
 .btn-pay-dp:disabled { opacity: 0.5; cursor: not-allowed; }
 

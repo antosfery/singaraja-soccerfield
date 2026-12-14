@@ -76,5 +76,11 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow write: if false;
     }
+
+    // Sesi Foto Google Drive Privat (hanya Admin & backend API via token unik — tidak bisa di-list publik!)
+    match /photo_sessions/{token} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
   }
 }
