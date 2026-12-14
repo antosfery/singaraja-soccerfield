@@ -13,7 +13,7 @@ const DEMO_ADMIN_KEY = "gosport_demo_admin_logged_in";
 const DEMO_MEMBERS_KEY = "gosport_demo_members_v1";
 const DEMO_MEMBER_SESSION_KEY = "gosport_demo_member_session_v1";
 const MEMBER_PHONE_MAP_KEY = "gosport_member_phone_map_v1";
-const LIVE_CACHE_KEY = "gosport_live_schedule_cache_v1";
+const LIVE_CACHE_KEY = "gosport_live_schedule_cache_v2";
 
 const state = {
   useFirebase: isFirebaseConfigured(),
@@ -331,18 +331,24 @@ function restoreLiveCache() {
 
 async function loadPublicScheduleFallback() {
   try {
-    const resp = await fetch("./data/public_schedule.json?v=20261214g", { cache: "no-store" });
+    const resp = await fetch("./data/public_schedule.json?v=20261214r", { cache: "no-store" });
     if (!resp.ok) return false;
     const pub = await resp.json();
-    if (state.upcomingMap.size === 0 && pub.upcoming) {
-      for (const [sid, val] of Object.entries(pub.upcoming)) state.upcomingMap.set(sid, val);
+    if (pub.upcoming) {
+      for (const [sid, val] of Object.entries(pub.upcoming)) {
+        if (!state.upcomingMap.has(sid)) state.upcomingMap.set(sid, val);
+      }
+      recomputeMemberPhones();
     }
-    if (state.manualMap.size === 0 && pub.manual) {
-      for (const [sid, val] of Object.entries(pub.manual)) state.manualMap.set(sid, val);
+    if (pub.manual) {
+      for (const [sid, val] of Object.entries(pub.manual)) {
+        if (!state.manualMap.has(sid)) state.manualMap.set(sid, val);
+      }
     }
     if (!state.syncMeta && pub.meta) state.syncMeta = pub.meta;
     state.isLoading = false;
     state.loadError = null;
+    saveLiveCache();
     renderAll();
     return true;
   } catch {
@@ -354,14 +360,9 @@ async function initFirebaseMode() {
   el.modeBadge.textContent = "Firebase Live";
   el.modeBadge.className = "badge badge-live";
 
-  // Tampilkan cache lokal seketika jika tersedia (0ms render), atau fallback jadwal publik tanpa PII
-  const hadCache = restoreLiveCache();
-  if (!hadCache) {
-    await loadPublicScheduleFallback();
-  } else {
-    state.isLoading = false;
-    renderAll();
-  }
+  // Tampilkan cache lokal seketika jika tersedia (0ms render), lalu pastikan data cadangan terbaru ikut tergabung
+  restoreLiveCache();
+  await loadPublicScheduleFallback();
 
   try {
     const [appMod, fsMod, authMod] = await Promise.all([
@@ -446,6 +447,7 @@ async function initFirebaseMode() {
     fsMod.onSnapshot(
       fsMod.collection(state.db, "manual_closures"),
       (snap) => {
+        if (snap.empty && snap.metadata?.fromCache) return;
         state.manualMap.clear();
         snap.forEach((docSnap) => state.manualMap.set(docSnap.id, docSnap.data()));
         state.isLoading = false;
