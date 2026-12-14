@@ -238,6 +238,7 @@ const el = {
   btnDockBookings: document.getElementById("btnDockBookings"),
   dockBookingCount: document.getElementById("dockBookingCount"),
   heroSection: document.getElementById("heroSection"),
+  adminQuickMenu: document.getElementById("adminQuickMenu"),
   adminStatsSection: document.getElementById("adminStatsSection"),
   adminSidebar: document.getElementById("adminSidebar"),
   adminFilterBar: document.getElementById("adminFilterBar"),
@@ -795,6 +796,7 @@ function renderHeaderAndVisibility() {
   if (el.btnDockBookings) el.btnDockBookings.classList.toggle("hidden", !isMember);
   if (el.mobileDockPill) el.mobileDockPill.classList.toggle("has-4-items", isMember);
 
+  if (el.adminQuickMenu) el.adminQuickMenu.classList.toggle("hidden", !isAdmin);
   el.adminStatsSection.classList.toggle("hidden", !isAdmin);
   el.adminSidebar.classList.toggle("hidden", !isAdmin);
   el.adminFilterBar.classList.toggle("hidden", !isAdmin);

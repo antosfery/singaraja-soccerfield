@@ -134,7 +134,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261214ae" />
+  <link rel="stylesheet" href="./styles.css?v=20261214ag" />
 </head>
 <body class="header-over-hero">
   <!-- ========================================================================
@@ -611,6 +611,69 @@
         </div>
       </div>
 
+      <!-- Menu Cepat Admin Estetik (Bagian Atas Dashboard — KHUSUS ADMIN) -->
+      <section id="adminQuickMenu" class="admin-command-bar hidden" aria-label="Menu Cepat Admin">
+        <div class="admin-cmd-head">
+          <div class="admin-cmd-title-wrap">
+            <span class="admin-cmd-eyebrow"><i class="admin-live-dot"></i> ADMIN COMMAND CENTER</span>
+            <h2 class="admin-cmd-title">Kelola Lapangan &amp; Pelanggan</h2>
+          </div>
+          <div class="admin-cmd-head-actions">
+            <button id="btnAdminLogoutAlt" class="admin-cmd-logout" type="button">
+              <span>🚪</span>
+              <span>Keluar Admin</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="admin-cmd-grid">
+          <button id="btnAdminMembers" class="admin-menu-btn tone-blue" type="button">
+            <span class="admin-menu-icon" aria-hidden="true">👥</span>
+            <span class="admin-menu-copy">
+              <strong>Member</strong>
+              <small>Akun &amp; Special</small>
+            </span>
+            <span class="admin-menu-arrow" aria-hidden="true">›</span>
+          </button>
+
+          <button id="btnAdminVouchers" class="admin-menu-btn tone-emerald" type="button">
+            <span class="admin-menu-icon" aria-hidden="true">🎟️</span>
+            <span class="admin-menu-copy">
+              <strong>Promo</strong>
+              <small>Kode &amp; Diskon</small>
+            </span>
+            <span class="admin-menu-arrow" aria-hidden="true">›</span>
+          </button>
+
+          <button id="btnAdminClubs" class="admin-menu-btn tone-amber" type="button">
+            <span class="admin-menu-icon" aria-hidden="true">🏆</span>
+            <span class="admin-menu-copy">
+              <strong>Club 1 Thn</strong>
+              <small>Kontrak Rutin</small>
+            </span>
+            <span class="admin-menu-arrow" aria-hidden="true">›</span>
+          </button>
+
+          <button id="btnAdminLoyalty" class="admin-menu-btn tone-violet" type="button">
+            <span class="admin-menu-icon" aria-hidden="true">🏅</span>
+            <span class="admin-menu-copy">
+              <strong>Stempel</strong>
+              <small>Reward 10%</small>
+            </span>
+            <span class="admin-menu-arrow" aria-hidden="true">›</span>
+          </button>
+
+          <button id="btnAdminPhotos" class="admin-menu-btn tone-cyan" type="button">
+            <span class="admin-menu-icon" aria-hidden="true">📸</span>
+            <span class="admin-menu-copy">
+              <strong>Foto Drive</strong>
+              <small>Link Privat 100%</small>
+            </span>
+            <span class="admin-menu-arrow" aria-hidden="true">›</span>
+          </button>
+        </div>
+      </section>
+
       <!-- Ringkasan Statistik (KHUSUS ADMIN) -->
       <section id="adminStatsSection" class="stats-grid hidden">
         <div class="stat-card">
@@ -708,12 +771,6 @@
               <button class="pill" data-filter="empty" type="button">Tersedia</button>
               <button class="pill" data-filter="upcoming" type="button">Booked / Member</button>
               <button class="pill" data-filter="manual" type="button">Closed</button>
-              <button id="btnAdminMembers" class="pill pill-members" type="button">👥 Member</button>
-              <button id="btnAdminVouchers" class="pill pill-promo" type="button">🎟️ Promo</button>
-              <button id="btnAdminClubs" class="pill pill-club" type="button">🏆 Club 1 Thn</button>
-              <button id="btnAdminLoyalty" class="pill pill-loyalty" type="button">🏅 Stempel</button>
-              <button id="btnAdminPhotos" class="pill pill-photos" type="button">📸 Foto Drive</button>
-              <button id="btnAdminLogoutAlt" class="pill pill-logout" type="button">🚪 Logout</button>
             </div>
           </div>
 
@@ -1622,6 +1679,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261214af"></script>
+  <script type="module" src="./app.js?v=20261214ag"></script>
 </body>
 </html>
