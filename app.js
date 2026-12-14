@@ -1,4 +1,4 @@
-import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261214f";
+import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261214g";
 
 const HARI_ID = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 const HARI_SHORT = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
@@ -242,14 +242,39 @@ function restoreLiveCache() {
   }
 }
 
+async function loadPublicScheduleFallback() {
+  try {
+    const resp = await fetch("./data/public_schedule.json?v=20261214g", { cache: "no-store" });
+    if (!resp.ok) return false;
+    const pub = await resp.json();
+    if (state.upcomingMap.size === 0 && pub.upcoming) {
+      for (const [sid, val] of Object.entries(pub.upcoming)) state.upcomingMap.set(sid, val);
+    }
+    if (state.manualMap.size === 0 && pub.manual) {
+      for (const [sid, val] of Object.entries(pub.manual)) state.manualMap.set(sid, val);
+    }
+    if (!state.syncMeta && pub.meta) state.syncMeta = pub.meta;
+    state.isLoading = false;
+    state.loadError = null;
+    renderAll();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function initFirebaseMode() {
   el.modeBadge.textContent = "Firebase Live";
   el.modeBadge.className = "badge badge-live";
 
-  // Tampilkan cache lokal seketika jika tersedia (0ms render), sambil menunggu data live SDK
+  // Tampilkan cache lokal seketika jika tersedia (0ms render), atau fallback jadwal publik tanpa PII
   const hadCache = restoreLiveCache();
-  state.isLoading = !hadCache;
-  renderAll();
+  if (!hadCache) {
+    await loadPublicScheduleFallback();
+  } else {
+    state.isLoading = false;
+    renderAll();
+  }
 
   try {
     const [appMod, fsMod, authMod] = await Promise.all([
