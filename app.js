@@ -3514,7 +3514,9 @@ function renderPrivatePhotoSession(s) {
     el.ppUploadingBox.classList.remove("hidden");
     el.ppPercent.textContent = `${pct}%`;
     el.ppBarFill.style.width = `${Math.max(4, pct)}%`;
-    if (s.total_files > 0 && s.uploaded_count > 0) {
+    if (s.note) {
+      el.ppFileCount.textContent = s.note;
+    } else if (s.total_files > 0 && s.uploaded_count > 0) {
       el.ppFileCount.textContent = `${s.uploaded_count} / ${s.total_files} file sedang terupload ke Google Drive...`;
     } else if (s.uploaded_count > 0) {
       el.ppFileCount.textContent = `${s.uploaded_count} file terdeteksi sedang diupload ke Google Drive...`;
@@ -3635,12 +3637,14 @@ function renderAdminPhotoSessions() {
           <button type="button" class="btn btn-wa btn-sm" data-p-action="wa">💬 Kirim WA</button>
         </div>
         <div class="muted" style="font-size:0.74rem;">
-          Token Laptop: <code>${escapeHtml(s.token)}</code> • Drive: <a href="${escapeHtml(s.drive_url || "#")}" target="_blank" rel="noopener" style="color:var(--primary-dark);">Buka Folder Asli ↗</a>
+          Token: <code>${escapeHtml(s.token)}</code> • Drive: ${
+            s.drive_url
+              ? `<a href="${escapeHtml(s.drive_url)}" target="_blank" rel="noopener" style="color:var(--primary-dark);">Buka Folder Asli ↗</a>`
+              : `<span style="color:#b45309;font-weight:700;">Menunggu link folder Drive...</span>`
+          }${s.note ? ` • ${escapeHtml(s.note)}` : ""}
         </div>
         <div class="admin-member-actions" style="flex-wrap:wrap;gap:6px;">
-          <button type="button" class="btn btn-outline btn-sm" data-p-action="pct" data-p-val="25">25%</button>
-          <button type="button" class="btn btn-outline btn-sm" data-p-action="pct" data-p-val="50">50%</button>
-          <button type="button" class="btn btn-outline btn-sm" data-p-action="pct" data-p-val="75">75%</button>
+          <button type="button" class="btn btn-outline btn-sm" data-p-action="setdrive">🔗 ${s.drive_url ? "Ubah Link Drive" : "Isi Link Drive"}</button>
           ${isReady
             ? `<button type="button" class="btn btn-outline btn-sm" data-p-action="lock">🔒 Kunci Lagi (0%)</button>`
             : `<button type="button" class="btn btn-primary btn-sm" data-p-action="ready">✅ Selesai 100% (Buka Link)</button>`}
@@ -3705,8 +3709,18 @@ async function handleAdminPhotoAction(ev) {
   if (act === "delete") {
     if (!confirm(`Hapus link foto privat untuk ${session.date} (${session.time_range})?`)) return;
     body = { op: "delete", token: tokenKey };
+  } else if (act === "setdrive") {
+    const newUrl = prompt("Tempel Link Folder Google Drive (https://drive.google.com/...):", session.drive_url || "");
+    if (!newUrl || !newUrl.trim()) return;
+    body = { op: "update_progress", token: tokenKey, drive_url: newUrl.trim() };
   } else if (act === "ready") {
-    body = { op: "update_progress", token: tokenKey, progress: 100, status: "ready" };
+    let driveUrl = session.drive_url || "";
+    if (!driveUrl) {
+      const asked = prompt("Link Folder Google Drive belum terisi. Tempel link Drive dulu untuk membuka 100%:");
+      if (!asked || !asked.trim()) return;
+      driveUrl = asked.trim();
+    }
+    body = { op: "update_progress", token: tokenKey, progress: 100, status: "ready", drive_url: driveUrl };
   } else if (act === "lock") {
     body = { op: "update_progress", token: tokenKey, progress: 0, status: "uploading" };
   } else if (act === "pct") {

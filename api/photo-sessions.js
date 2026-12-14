@@ -4,7 +4,12 @@ const { getDb, setCors } = require("./_lib/firebase");
 
 const ADMIN_EMAILS = ["antosfery@gmail.com"];
 
-async function verifyAdmin(req) {
+async function verifyAdminOrBot(req) {
+  const expectedKey = String(process.env.SYNC_SECRET || "").trim();
+  const headerKey = String(req.headers?.["x-sync-key"] || "").trim();
+  if (expectedKey && headerKey && headerKey === expectedKey) {
+    return { email: "auto_sdcard_bot@local", isBot: true };
+  }
   const m = String(req.headers?.authorization || "").match(/^Bearer\s+(.+)$/i);
   if (!m) throw Object.assign(new Error("Token Admin tidak ditemukan."), { statusCode: 401 });
   getDb();
@@ -65,8 +70,8 @@ module.exports = async function handler(req, res) {
       });
     }
 
-    // 2) ADMIN ONLY di bawah ini
-    await verifyAdmin(req);
+    // 2) ADMIN / BOT ONLY di bawah ini
+    await verifyAdminOrBot(req);
 
     if (req.method === "GET") {
       const snap = await col.get();
@@ -99,9 +104,20 @@ module.exports = async function handler(req, res) {
         if (!token) return res.status(400).json({ error: "Token wajib diisi." });
         const snap = await col.doc(token).get();
         if (!snap.exists) return res.status(404).json({ error: "Sesi foto tidak ditemukan." });
+        const existing = snap.data() || {};
 
-        const progress = Math.max(0, Math.min(100, Math.round(Number(body.progress ?? 0))));
-        const status = body.status === "ready" || progress >= 100 ? "ready" : "uploading";
+        const nextDriveUrl =
+          body.drive_url !== undefined && String(body.drive_url).trim()
+            ? String(body.drive_url).trim()
+            : String(existing.drive_url || "").trim();
+
+        const rawProgress = body.progress !== undefined ? Number(body.progress) : Number(existing.progress || 0);
+        const progress = Math.max(0, Math.min(100, Math.round(rawProgress)));
+        let status = body.status === "ready" || progress >= 100 ? "ready" : "uploading";
+        if (status === "ready" && !/^https?:\/\//i.test(nextDriveUrl)) {
+          return res.status(400).json({ error: "Link Google Drive harus diisi sebelum membuka sesi ke 100%." });
+        }
+
         const patch = {
           progress: status === "ready" ? 100 : Math.min(99, progress),
           status,
@@ -109,15 +125,18 @@ module.exports = async function handler(req, res) {
         };
         if (body.uploaded_count !== undefined) patch.uploaded_count = Math.max(0, Number(body.uploaded_count || 0));
         if (body.total_files !== undefined) patch.total_files = Math.max(0, Number(body.total_files || 0));
-        if (body.drive_url !== undefined && String(body.drive_url).trim()) {
-          patch.drive_url = String(body.drive_url).trim();
+        if (body.note !== undefined) patch.note = String(body.note || "").trim();
+        if (body.customer_name !== undefined) patch.customer_name = String(body.customer_name || "").trim();
+        if (body.customer_phone !== undefined) patch.customer_phone = String(body.customer_phone || "").trim();
+        if (nextDriveUrl && /^https?:\/\//i.test(nextDriveUrl)) {
+          patch.drive_url = nextDriveUrl;
         }
         await col.doc(token).set(patch, { merge: true });
         const updated = { token, ...(await col.doc(token).get()).data() };
         return res.status(200).json({ ok: true, session: updated });
       }
 
-      // Create sesi foto baru
+      // Create sesi foto baru (drive_url boleh kosong dulu saat status=uploading — diisi otomatis oleh bot/admin!)
       const dateStr = String(body.date || "").trim();
       const timeRange = String(body.time_range || "").trim();
       const customerName = String(body.customer_name || "").trim();
@@ -127,6 +146,7 @@ module.exports = async function handler(req, res) {
       const initialProgress = Math.max(0, Math.min(100, Math.round(Number(body.progress || 0))));
       const status = body.status === "ready" || initialProgress >= 100 ? "ready" : "uploading";
       const note = String(body.note || "").trim();
+      const folderName = String(body.folder_name || "").trim();
 
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
         return res.status(400).json({ error: "Tanggal sesi wajib diisi (YYYY-MM-DD)." });
@@ -134,8 +154,11 @@ module.exports = async function handler(req, res) {
       if (!timeRange) {
         return res.status(400).json({ error: "Jam main wajib diisi (contoh: 20:00 - 21:00)." });
       }
-      if (!driveUrl || !/^https?:\/\//i.test(driveUrl)) {
+      if (driveUrl && !/^https?:\/\//i.test(driveUrl)) {
         return res.status(400).json({ error: "Link Google Drive harus diawali https://..." });
+      }
+      if (status === "ready" && !driveUrl) {
+        return res.status(400).json({ error: "Link Google Drive wajib diisi jika status langsung 100% Siap." });
       }
 
       const token = generateSecureToken();
@@ -146,6 +169,7 @@ module.exports = async function handler(req, res) {
         customer_name: customerName,
         customer_phone: customerPhone,
         drive_url: driveUrl,
+        folder_name: folderName,
         status,
         progress: status === "ready" ? 100 : Math.min(99, initialProgress),
         uploaded_count: status === "ready" ? totalFiles : 0,
