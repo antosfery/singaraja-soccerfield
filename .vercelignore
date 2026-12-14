@@ -1,0 +1,11 @@
+# File lokal & development yang tidak perlu ikut dideploy ke Vercel
+.env
+.env.*
+firebase-service-account.json
+data/live_snapshot.json
+scripts/
+.github/
+*.md
+firestore.rules
+requirements.txt
+CNAME
