@@ -134,7 +134,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261214w" />
+  <link rel="stylesheet" href="./styles.css?v=20261214x" />
 </head>
 <body class="header-over-hero">
   <!-- ========================================================================
@@ -178,6 +178,9 @@
         <span id="modeBadge" class="badge badge-preview hidden">Mode Preview</span>
         <button id="btnExportCsv" class="btn btn-outline hidden" type="button" title="Unduh rekap CSV/Excel">
           ⬇ Export
+        </button>
+        <button id="btnHeaderCart" class="btn btn-cart-pill hidden" type="button" title="Buka Keranjang Booking">
+          🛒 <span id="headerCartCount">0</span>
         </button>
         <button id="btnAdminAuth" class="btn btn-member-toggle" type="button">
           Login
@@ -778,24 +781,125 @@
     </div>
   </nav>
 
-  <!-- Sticky Bottom Bar Booking Pelanggan (2 Tombol: Booking DP 50% & Booking via WA) -->
+  <!-- Sticky Bottom Bar Keranjang Booking Multi-Tanggal -->
   <div id="bookingBar" class="booking-bar hidden">
     <div class="booking-bar-inner">
-      <div class="booking-bar-info">
-        <div class="booking-bar-title" id="bookingBarTitle">1 Slot Dipilih</div>
+      <button type="button" id="btnBarOpenCart" class="booking-bar-info booking-bar-trigger" title="Lihat isi keranjang">
+        <div class="booking-bar-title" id="bookingBarTitle">🛒 1 Jadwal di Keranjang</div>
         <div class="booking-bar-detail" id="bookingBarDetail">-</div>
-      </div>
+      </button>
       <div class="booking-bar-actions">
-        <button id="btnClearSelection" class="btn btn-outline-light" type="button" title="Batalkan pilihan">Reset</button>
-        <button id="btnSpecialBooking" class="btn btn-special-book hidden" type="button">
-          ⚡ Booking Langsung (Tanpa DP)
+        <button id="btnClearSelection" class="btn btn-outline-light" type="button" title="Kosongkan keranjang">Reset</button>
+        <button id="btnOpenCartModal" class="btn btn-cart-view" type="button">
+          🛒 Keranjang
         </button>
-        <button id="btnBookingOnline" class="btn btn-pay-dp hidden" type="button">
-          💳 Booking (DP 50%)
+        <button id="btnProceedConfirm" class="btn btn-cart-checkout" type="button">
+          Booking →
         </button>
-        <button id="btnBookingWa" class="btn btn-wa" type="button">
-          💬 Booking via WA
-        </button>
+        <button id="btnSpecialBooking" class="hidden" type="button" aria-hidden="true"></button>
+        <button id="btnBookingOnline" class="hidden" type="button" aria-hidden="true"></button>
+        <button id="btnBookingWa" class="hidden" type="button" aria-hidden="true"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Keranjang & Konfirmasi Booking Multi-Tanggal (Keren!) -->
+  <div id="cartModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cartModalTitle">
+    <div class="modal-card cart-modal-card">
+      <div class="modal-header cart-modal-head">
+        <div class="cart-head-copy">
+          <span class="cart-head-eyebrow" id="cartStepTag">KERANJANG BOOKING</span>
+          <h3 id="cartModalTitle">🛒 Jadwal Dipilih</h3>
+        </div>
+        <button class="btn-icon" id="btnCloseCartModal" type="button" aria-label="Tutup">✕</button>
+      </div>
+
+      <!-- STEP 1: Isi Keranjang (bisa lintas tanggal & hapus satuan) -->
+      <div id="cartStepList" class="modal-body">
+        <div id="cartItemsContainer" class="cart-groups-list"></div>
+        <div class="cart-total-bar">
+          <div>
+            <span class="cart-total-label">Total Jadwal</span>
+            <strong id="cartTotalHours">0 Jam</strong>
+          </div>
+          <div style="text-align:right;">
+            <span class="cart-total-label">Estimasi Total</span>
+            <strong class="cart-total-price" id="cartTotalPrice">Rp 0</strong>
+          </div>
+        </div>
+        <div class="cart-step-actions">
+          <button id="btnCartClearAll" class="btn btn-outline btn-sm" type="button">Kosongkan</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+            <button id="btnCartAddMore" class="btn btn-outline btn-sm" type="button">+ Tanggal Lain</button>
+            <button id="btnCartGoConfirm" class="btn-lime btn-lime-sm" type="button">Booking Sekarang →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 2: Pop-Up Konfirmasi Keren (Desain Match Ticket) -->
+      <div id="cartStepConfirm" class="modal-body hidden">
+        <div class="confirm-ticket">
+          <div class="confirm-ticket-top">
+            <div class="confirm-ticket-brand">
+              <span class="confirm-ball">⚽</span>
+              <div>
+                <div class="confirm-arena">SINGARAJA SOCCERFIELD</div>
+                <div class="confirm-sub" id="confirmCustomerSub">Konfirmasi Jadwal Booking</div>
+              </div>
+            </div>
+            <span class="confirm-mode-pill" id="confirmModePill">Booking WA</span>
+          </div>
+
+          <div class="confirm-ticket-divider" aria-hidden="true"></div>
+
+          <div class="confirm-slots-title">RINCIAN HARI &amp; JAM DIPILIH</div>
+          <div id="confirmSlotsList" class="confirm-slots-list"></div>
+
+          <div class="confirm-ticket-divider" aria-hidden="true"></div>
+
+          <div class="confirm-total-row">
+            <div>
+              <span class="confirm-total-cap" id="confirmTotalCap">Total 0 Jam</span>
+              <span class="confirm-total-note" id="confirmTotalNote">Pastikan hari &amp; jam sudah benar sebelum lanjut.</span>
+            </div>
+            <div class="confirm-total-amount" id="confirmTotalAmount">Rp 0</div>
+          </div>
+        </div>
+
+        <div id="confirmError" class="alert alert-danger hidden"></div>
+
+        <div class="confirm-action-stack">
+          <button id="btnConfirmSpecialBook" class="btn btn-special-book btn-block hidden" type="button">
+            ⚡ Konfirmasi &amp; Kunci Jadwal (Tanpa DP)
+          </button>
+          <button id="btnConfirmOnlineDp" class="btn btn-pay-dp btn-block hidden" type="button">
+            💳 Bayar DP 50% Online (QRIS)
+          </button>
+          <button id="btnConfirmWaBook" class="btn btn-wa btn-block" type="button">
+            💬 Konfirmasi &amp; Booking via WhatsApp
+          </button>
+          <button id="btnConfirmBackCart" class="btn btn-outline btn-block" type="button">
+            ← Kembali &amp; Ubah Keranjang
+          </button>
+        </div>
+      </div>
+
+      <!-- STEP 3: Konfirmasi Berhasil (Member Special) -->
+      <div id="cartStepSuccess" class="modal-body hidden">
+        <div class="pay-success-box">
+          <div class="pay-success-icon">✓</div>
+          <h4>Booking Berhasil Dikunci!</h4>
+          <p id="cartSuccessDesc">Semua jadwal pilihan Anda langsung berstatus Booked di aplikasi.</p>
+          <div id="cartSuccessDetails" class="pay-receipt"></div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <button id="btnCartSuccessBookings" class="btn-lime btn-lime-sm btn-lime-full" type="button">
+            📋 Lihat di Booking Saya
+          </button>
+          <button id="btnCartSuccessClose" class="btn btn-outline" type="button">
+            Selesai
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -1085,6 +1189,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261214w"></script>
+  <script type="module" src="./app.js?v=20261214x"></script>
 </body>
 </html>

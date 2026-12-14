@@ -1,5 +1,5 @@
 const admin = require("firebase-admin");
-const { getDb, setCors, pad2, calculateBookingPricing } = require("./_lib/firebase");
+const { getDb, setCors, pad2, getHourlyRate } = require("./_lib/firebase");
 
 const MEMBER_DOMAIN = "member.singarajasoccerfield.my.id";
 
@@ -7,7 +7,11 @@ function getWitaNow() {
   const now = new Date();
   const wita = new Date(now.getTime() + 8 * 60 * 60 * 1000);
   const dateStr = `${wita.getUTCFullYear()}-${pad2(wita.getUTCMonth() + 1)}-${pad2(wita.getUTCDate())}`;
-  return { dateStr, hour: wita.getUTCHours(), iso: `${dateStr}T${pad2(wita.getUTCHours())}:${pad2(wita.getUTCMinutes())}:${pad2(wita.getUTCSeconds())}+08:00` };
+  return {
+    dateStr,
+    hour: wita.getUTCHours(),
+    iso: `${dateStr}T${pad2(wita.getUTCHours())}:${pad2(wita.getUTCMinutes())}:${pad2(wita.getUTCSeconds())}+08:00`
+  };
 }
 
 function parseDisplayName(raw, email) {
@@ -64,22 +68,44 @@ module.exports = async function handler(req, res) {
     }
 
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
-    const dateStr = String(body.date || "").trim();
-    const hoursRaw = Array.isArray(body.hours) ? body.hours : [];
 
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-      return res.status(400).json({ error: "Format tanggal tidak valid." });
+    // Dukung format keranjang multi-tanggal `items: [{date, hour}]` maupun format lama `{date, hours}`
+    let rawItems = [];
+    if (Array.isArray(body.items) && body.items.length > 0) {
+      rawItems = body.items;
+    } else if (body.date && Array.isArray(body.hours)) {
+      rawItems = body.hours.map((h) => ({ date: body.date, hour: h }));
     }
-    const hours = [...new Set(hoursRaw.map(Number).filter((h) => Number.isInteger(h) && h >= 6 && h <= 23))].sort((a, b) => a - b);
-    if (!hours.length || hours.length > 6) {
-      return res.status(400).json({ error: "Pilih minimal 1 jam (maksimal 6 jam)." });
+
+    const slotMap = new Map();
+    for (const it of rawItems) {
+      const d = String(it?.date || "").trim();
+      const h = Number(it?.hour);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
+      if (!Number.isInteger(h) || h < 6 || h > 23) continue;
+      const time = `${pad2(h)}:00`;
+      const slot_id = `${d}_${time}`;
+      if (!slotMap.has(slot_id)) {
+        slotMap.set(slot_id, {
+          slot_id,
+          date: d,
+          hour: h,
+          time,
+          price: getHourlyRate(h, d)
+        });
+      }
+    }
+
+    const slots = [...slotMap.values()].sort((a, b) => a.slot_id.localeCompare(b.slot_id));
+    if (!slots.length || slots.length > 12) {
+      return res.status(400).json({ error: "Pilih minimal 1 jadwal (maksimal 12 slot sekali booking)." });
     }
 
     // Tolak slot yang sudah lewat (WITA)
     const nowWita = getWitaNow();
-    for (const h of hours) {
-      if (dateStr < nowWita.dateStr || (dateStr === nowWita.dateStr && h <= nowWita.hour)) {
-        return res.status(400).json({ error: `Jam ${pad2(h)}:00 sudah lewat dan tidak dapat dibooking.` });
+    for (const s of slots) {
+      if (s.date < nowWita.dateStr || (s.date === nowWita.dateStr && s.hour <= nowWita.hour)) {
+        return res.status(400).json({ error: `Jadwal ${s.date} jam ${s.time} sudah lewat dan tidak dapat dibooking.` });
       }
     }
 
@@ -88,18 +114,11 @@ module.exports = async function handler(req, res) {
     const memberPhone = String(memberData.phone || fromAuth.phone || "").trim();
     const memberUsername = String(memberData.username || fromAuth.username).trim();
 
-    const slots = hours.map((h) => ({
-      date: dateStr,
-      hour: h,
-      time: `${pad2(h)}:00`,
-      slot_id: `${dateStr}_${pad2(h)}:00`
-    }));
-
-    const { totalAmount } = calculateBookingPricing(hours, dateStr);
+    const totalAmount = slots.reduce((sum, s) => sum + s.price, 0);
     const nowMs = Date.now();
     const nowIso = nowWita.iso;
 
-    // Transaksi ATOMIK anti-bentrok (Upcoming GoSport, Tutup Manual, & Hold pembayaran)
+    // Transaksi ATOMIK anti-bentrok untuk SEMUA tanggal & jam di keranjang
     await db.runTransaction(async (tx) => {
       for (const s of slots) {
         const upRef = db.collection("upcoming_bookings").doc(s.slot_id);
@@ -113,13 +132,13 @@ module.exports = async function handler(req, res) {
         ]);
 
         if (upSnap.exists) {
-          throw Object.assign(new Error(`Jam ${s.time} sudah dibooking pelanggan lain.`), { statusCode: 409 });
+          throw Object.assign(new Error(`Jadwal ${s.date} jam ${s.time} sudah dibooking pelanggan lain.`), { statusCode: 409 });
         }
         if (manSnap.exists) {
-          throw Object.assign(new Error(`Jam ${s.time} sudah terisi / ditutup.`), { statusCode: 409 });
+          throw Object.assign(new Error(`Jadwal ${s.date} jam ${s.time} sudah terisi / ditutup.`), { statusCode: 409 });
         }
         if (holdSnap.exists && Number((holdSnap.data() || {}).expires_at_ms || 0) > nowMs) {
-          throw Object.assign(new Error(`Jam ${s.time} sedang dalam proses pembayaran pelanggan lain.`), { statusCode: 409 });
+          throw Object.assign(new Error(`Jadwal ${s.date} jam ${s.time} sedang dalam proses pembayaran pelanggan lain.`), { statusCode: 409 });
         }
       }
 
@@ -136,7 +155,7 @@ module.exports = async function handler(req, res) {
           gosport_status: "pending_gosport",
           source: "member_special_instant",
           member_uid: decoded.uid,
-          total_amount: totalAmount,
+          total_amount: s.price,
           updated_at: nowIso,
           updated_by: `member_special:${memberUsername}`
         });

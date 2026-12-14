@@ -33,7 +33,9 @@ const state = {
   viewYear: Number(getTodayWitaStr().slice(0, 4)),
   viewMonth: Number(getTodayWitaStr().slice(5, 7)) - 1,
   filter: "all",
-  // Pilihan slot pelanggan pada tanggal terpilih (set of hour ints)
+  // Keranjang pilihan slot pelanggan lintas tanggal (Map: slot_id -> { slot_id, date, hour, time })
+  bookingCart: new Map(),
+  // Tetap simpan kompatibilitas untuk modal DP 50%
   customerSelectedHours: new Set(),
   // State modal admin
   modalMode: "create",
@@ -55,6 +57,8 @@ const el = {
   previewBanner: document.getElementById("previewBanner"),
   btnDemoHint: document.getElementById("btnDemoHint"),
   btnExportCsv: document.getElementById("btnExportCsv"),
+  btnHeaderCart: document.getElementById("btnHeaderCart"),
+  headerCartCount: document.getElementById("headerCartCount"),
   btnAdminAuth: document.getElementById("btnAdminAuth"),
   btnAdminMembers: document.getElementById("btnAdminMembers"),
   btnAdminLogoutAlt: document.getElementById("btnAdminLogoutAlt"),
@@ -145,12 +149,43 @@ const el = {
   filterPills: document.getElementById("filterPills"),
   slotsList: document.getElementById("slotsList"),
   bookingBar: document.getElementById("bookingBar"),
+  btnBarOpenCart: document.getElementById("btnBarOpenCart"),
   bookingBarTitle: document.getElementById("bookingBarTitle"),
   bookingBarDetail: document.getElementById("bookingBarDetail"),
   btnClearSelection: document.getElementById("btnClearSelection"),
+  btnOpenCartModal: document.getElementById("btnOpenCartModal"),
+  btnProceedConfirm: document.getElementById("btnProceedConfirm"),
   btnSpecialBooking: document.getElementById("btnSpecialBooking"),
   btnBookingOnline: document.getElementById("btnBookingOnline"),
   btnBookingWa: document.getElementById("btnBookingWa"),
+  cartModal: document.getElementById("cartModal"),
+  cartStepTag: document.getElementById("cartStepTag"),
+  cartModalTitle: document.getElementById("cartModalTitle"),
+  btnCloseCartModal: document.getElementById("btnCloseCartModal"),
+  cartStepList: document.getElementById("cartStepList"),
+  cartItemsContainer: document.getElementById("cartItemsContainer"),
+  cartTotalHours: document.getElementById("cartTotalHours"),
+  cartTotalPrice: document.getElementById("cartTotalPrice"),
+  btnCartClearAll: document.getElementById("btnCartClearAll"),
+  btnCartAddMore: document.getElementById("btnCartAddMore"),
+  btnCartGoConfirm: document.getElementById("btnCartGoConfirm"),
+  cartStepConfirm: document.getElementById("cartStepConfirm"),
+  confirmCustomerSub: document.getElementById("confirmCustomerSub"),
+  confirmModePill: document.getElementById("confirmModePill"),
+  confirmSlotsList: document.getElementById("confirmSlotsList"),
+  confirmTotalCap: document.getElementById("confirmTotalCap"),
+  confirmTotalNote: document.getElementById("confirmTotalNote"),
+  confirmTotalAmount: document.getElementById("confirmTotalAmount"),
+  confirmError: document.getElementById("confirmError"),
+  btnConfirmSpecialBook: document.getElementById("btnConfirmSpecialBook"),
+  btnConfirmOnlineDp: document.getElementById("btnConfirmOnlineDp"),
+  btnConfirmWaBook: document.getElementById("btnConfirmWaBook"),
+  btnConfirmBackCart: document.getElementById("btnConfirmBackCart"),
+  cartStepSuccess: document.getElementById("cartStepSuccess"),
+  cartSuccessDesc: document.getElementById("cartSuccessDesc"),
+  cartSuccessDetails: document.getElementById("cartSuccessDetails"),
+  btnCartSuccessBookings: document.getElementById("btnCartSuccessBookings"),
+  btnCartSuccessClose: document.getElementById("btnCartSuccessClose"),
   paymentModal: document.getElementById("paymentModal"),
   btnClosePaymentModal: document.getElementById("btnClosePaymentModal"),
   paymentStepForm: document.getElementById("paymentStepForm"),
@@ -688,16 +723,24 @@ function renderQuickDateStrip() {
   const [ty, tm, td] = todayStr.split("-").map(Number);
   const baseDate = new Date(ty, tm - 1, td);
 
+  // Hitung jumlah jadwal di keranjang per tanggal
+  const cartByDate = {};
+  for (const item of state.bookingCart.values()) {
+    cartByDate[item.date] = (cartByDate[item.date] || 0) + 1;
+  }
+
   const frag = document.createDocumentFragment();
   for (let i = 0; i < 14; i++) {
     const d = new Date(baseDate);
     d.setDate(baseDate.getDate() + i);
     const dateStr = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    const cCount = !state.adminUser ? (cartByDate[dateStr] || 0) : 0;
 
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "date-chip" + (dateStr === state.selectedDate ? " active" : "");
     btn.innerHTML = `
+      ${cCount > 0 ? `<span class="date-chip-cart-dot">${cCount}</span>` : ""}
       <span class="dc-day">${i === 0 ? "Hari Ini" : HARI_SHORT[d.getDay()]}</span>
       <span class="dc-num">${d.getDate()}</span>
       <span class="dc-mon">${BULAN_SHORT[d.getMonth()]}</span>
@@ -712,7 +755,7 @@ function renderQuickDateStrip() {
 function selectDate(dateStr) {
   if (state.selectedDate !== dateStr) {
     state.selectedDate = dateStr;
-    state.customerSelectedHours.clear();
+    // Keranjang (state.bookingCart) TIDAK dihapus saat ganti tanggal agar bisa pilih multi-tanggal!
   }
   const [y, m] = dateStr.split("-").map(Number);
   state.viewYear = y;
@@ -845,6 +888,7 @@ function renderSlotsForSelectedDay() {
           </div>
         `);
       } else if (isSlotPast(state.selectedDate, h)) {
+        state.bookingCart.delete(sid);
         state.customerSelectedHours.delete(h);
         htmlParts.push(`
           <div class="tile-public tile-past" aria-disabled="true">
@@ -854,13 +898,13 @@ function renderSlotsForSelectedDay() {
         `);
       } else {
         availCount++;
-        const isSelected = state.customerSelectedHours.has(h);
+        const isSelected = state.bookingCart.has(sid);
         const slotRate = getHourlyRegulerRate(h, state.selectedDate);
         const priceText = `Rp. ${Number(slotRate).toLocaleString("id-ID")}`;
         htmlParts.push(`
           <button type="button" class="tile-public tile-available ${isSelected ? "tile-selected" : ""}" data-action="customer-toggle" data-hour="${h}">
             <span class="tile-time">${rangeLabel}</span>
-            <span class="tile-status">${isSelected ? "✓ Dipilih" : "Tersedia"}</span>
+            <span class="tile-status">${isSelected ? "🛒 Di Keranjang" : "Tersedia"}</span>
             <span class="tile-price">${priceText}</span>
           </button>
         `);
@@ -996,76 +1040,209 @@ function isMemberSpecial() {
   return !state.adminUser && Boolean(state.memberUser) && state.memberUser.member_type === "special";
 }
 
+function getSortedCartItems() {
+  return [...state.bookingCart.values()]
+    .map((item) => ({
+      ...item,
+      price: getHourlyRegulerRate(item.hour, item.date)
+    }))
+    .sort((a, b) => a.slot_id.localeCompare(b.slot_id));
+}
+
+function pruneBookingCart(notify = false) {
+  const removed = [];
+  for (const [sid, item] of state.bookingCart.entries()) {
+    if (isSlotPast(item.date, item.hour) || state.upcomingMap.has(sid) || state.manualMap.has(sid)) {
+      state.bookingCart.delete(sid);
+      removed.push(`${item.date} ${formatHourRange(item.hour)}`);
+    }
+  }
+  if (notify && removed.length) {
+    showToast(`Jadwal berikut sudah terisi/lewat dan dihapus dari keranjang: ${removed[0]}`);
+  }
+  return removed;
+}
+
+function formatShortDateLabel(dateStr) {
+  const [, m, d] = dateStr.split("-").map(Number);
+  return `${d} ${BULAN_SHORT[m - 1]}`;
+}
+
 function renderCustomerBookingBar() {
   const isAdmin = Boolean(state.adminUser);
-  if (isAdmin || state.activeView !== "schedule" || state.customerSelectedHours.size === 0) {
+  pruneBookingCart(false);
+  const items = isAdmin ? [] : getSortedCartItems();
+
+  if (el.btnHeaderCart && el.headerCartCount) {
+    el.btnHeaderCart.classList.toggle("hidden", isAdmin || items.length === 0);
+    el.headerCartCount.textContent = String(items.length);
+  }
+
+  if (isAdmin || state.activeView !== "schedule" || items.length === 0) {
     el.bookingBar.classList.add("hidden");
     document.body.classList.remove("has-booking-bar");
     return;
   }
 
-  const sortedHours = [...state.customerSelectedHours].sort((a, b) => a - b);
-  const rangesText = sortedHours.map(formatHourRange).join(", ");
-  const showOnlinePay = isOnlinePaymentEnabled();
-  const showSpecialBook = isMemberSpecial();
-
-  if (el.btnSpecialBooking) {
-    el.btnSpecialBooking.classList.toggle("hidden", !showSpecialBook);
+  const total = items.reduce((sum, it) => sum + it.price, 0);
+  const grouped = new Map();
+  for (const it of items) {
+    if (!grouped.has(it.date)) grouped.set(it.date, []);
+    grouped.get(it.date).push(`${pad2(it.hour)}:00`);
   }
-  if (el.btnBookingOnline) {
-    el.btnBookingOnline.classList.toggle("hidden", !showOnlinePay || showSpecialBook);
-  }
+  const previewParts = [...grouped.entries()].map(([d, hrs]) => `${formatShortDateLabel(d)} (${hrs.join(", ")})`);
+  const isSpec = isMemberSpecial();
 
-  if (showSpecialBook) {
-    const { total } = calcSelectedPricing(sortedHours);
-    el.bookingBarTitle.textContent = `⭐ ${sortedHours.length} Jam • Member Special (Tanpa DP)`;
-    el.bookingBarDetail.textContent = `${formatDateLong(state.selectedDate)} (${rangesText}) • Estimasi ${formatRp(total)}`;
-  } else if (showOnlinePay) {
-    const { total, dp } = calcSelectedPricing(sortedHours);
-    el.bookingBarTitle.textContent = `${sortedHours.length} Jam • DP 50%: ${formatRp(dp)}`;
-    el.bookingBarDetail.textContent = `${formatDateLong(state.selectedDate)} (${rangesText}) • Total ${formatRp(total)}`;
-  } else {
-    el.bookingBarTitle.textContent = `${sortedHours.length} Jam Dipilih`;
-    el.bookingBarDetail.textContent = `${formatDateLong(state.selectedDate)} (${rangesText})`;
+  el.bookingBarTitle.textContent = `🛒 ${items.length} Jadwal di Keranjang • ${formatRp(total)}`;
+  el.bookingBarDetail.textContent = previewParts.join(" • ");
+  if (el.btnProceedConfirm) {
+    el.btnProceedConfirm.textContent = isSpec ? "⚡ Booking →" : "Booking →";
   }
   el.bookingBar.classList.remove("hidden");
   document.body.classList.add("has-booking-bar");
 }
 
-function handleCustomerBookingWa() {
-  const sortedHours = [...state.customerSelectedHours].sort((a, b) => a - b);
-  if (!sortedHours.length) return;
+function showCartStep(stepName) {
+  el.cartStepList.classList.toggle("hidden", stepName !== "list");
+  el.cartStepConfirm.classList.toggle("hidden", stepName !== "confirm");
+  el.cartStepSuccess.classList.toggle("hidden", stepName !== "success");
 
-  // Pastikan slot yang dipilih tidak mendadak bentrok atau sudah lewat jamnya
-  for (const h of sortedHours) {
-    const sid = makeSlotId(state.selectedDate, h);
-    if (isSlotPast(state.selectedDate, h)) {
-      state.customerSelectedHours.delete(h);
-      renderAll();
-      showToast(`Jam ${formatHourRange(h)} sudah lewat. Silakan pilih jam berikutnya.`);
-      return;
-    }
-    if (state.upcomingMap.has(sid) || state.manualMap.has(sid)) {
-      state.customerSelectedHours.delete(h);
-      renderAll();
-      showToast(`Jam ${formatHourRange(h)} baru saja terisi. Silakan pilih jam lain.`);
-      return;
-    }
+  if (stepName === "list") {
+    el.cartStepTag.textContent = "KERANJANG BOOKING";
+    el.cartModalTitle.textContent = "🛒 Jadwal di Keranjang Anda";
+  } else if (stepName === "confirm") {
+    el.cartStepTag.textContent = "KONFIRMASI BOOKING";
+    el.cartModalTitle.textContent = "✨ Cek Ulang Jadwal Pilihan Anda";
+  } else {
+    el.cartStepTag.textContent = "BOOKING BERHASIL";
+    el.cartModalTitle.textContent = "✅ Jadwal Anda Terkunci";
+  }
+}
+
+function renderCartModalBody() {
+  pruneBookingCart(true);
+  const items = getSortedCartItems();
+  if (!items.length) {
+    closeCartModal();
+    renderAll();
+    showToast("Keranjang booking kosong.");
+    return false;
   }
 
-  const tanggalText = formatDateLong(state.selectedDate);
-  const jamList = sortedHours.map(formatHourRange).join(", ");
-  const memberLine = state.memberUser
-    ? `- Member: @${state.memberUser.username} (${state.memberUser.phone})\n`
+  const total = items.reduce((sum, it) => sum + it.price, 0);
+
+  // Group per tanggal
+  const byDate = new Map();
+  for (const it of items) {
+    if (!byDate.has(it.date)) byDate.set(it.date, []);
+    byDate.get(it.date).push(it);
+  }
+
+  // Step 1: Daftar Keranjang
+  el.cartItemsContainer.innerHTML = [...byDate.entries()].map(([dStr, list]) => `
+    <div class="cart-date-group">
+      <div class="cart-date-heading">
+        <span>📅 ${formatDateLong(dStr)}</span>
+        <span class="muted">${list.length} jam</span>
+      </div>
+      ${list.map((it) => `
+        <div class="cart-slot-row">
+          <span class="cart-slot-time">🕒 ${formatHourRange(it.hour)} WITA</span>
+          <div class="cart-slot-right">
+            <span class="cart-slot-price">Rp. ${Number(it.price).toLocaleString("id-ID")}</span>
+            <button type="button" class="cart-remove-btn" data-remove-cart="${escapeHtml(it.slot_id)}" title="Hapus dari keranjang">✕</button>
+          </div>
+        </div>
+      `).join("")}
+    </div>
+  `).join("");
+
+  el.cartTotalHours.textContent = `${items.length} Jam (${byDate.size} hari)`;
+  el.cartTotalPrice.textContent = formatRp(total);
+
+  // Step 2: Match-Ticket Confirmation Card
+  const isSpec = isMemberSpecial();
+  const showOnlinePay = isOnlinePaymentEnabled() && byDate.size === 1;
+  const memberName = state.memberUser
+    ? (state.memberUser.display_name || `@${state.memberUser.username}`)
     : "";
+
+  el.confirmCustomerSub.textContent = state.memberUser
+    ? `${memberName} • ${state.memberUser.phone || "-"}`
+    : "Review hari & jam sebelum melanjutkan booking";
+  el.confirmModePill.textContent = isSpec ? "⭐ Member Special • Tanpa DP" : "💬 Booking WhatsApp";
+  el.confirmModePill.classList.toggle("is-special", isSpec);
+
+  el.confirmSlotsList.innerHTML = items.map((it, idx) => `
+    <div class="confirm-slot-item">
+      <div>
+        <div class="confirm-slot-day">${idx + 1}. ${formatDateLong(it.date)}</div>
+        <div class="confirm-slot-hour">🕒 ${formatHourRange(it.hour)} WITA</div>
+      </div>
+      <div class="confirm-slot-price">Rp. ${Number(it.price).toLocaleString("id-ID")}</div>
+    </div>
+  `).join("");
+
+  el.confirmTotalCap.textContent = `Total ${items.length} Jam (${byDate.size} Hari)`;
+  el.confirmTotalNote.textContent = isSpec
+    ? "Member Special: tanpa DP, semua slot langsung terkunci Booked!"
+    : "Pesan WhatsApp otomatis berisi semua hari & jam di atas.";
+  el.confirmTotalAmount.textContent = formatRp(total);
+  el.confirmError.classList.add("hidden");
+
+  el.btnConfirmSpecialBook.classList.toggle("hidden", !isSpec);
+  el.btnConfirmOnlineDp.classList.toggle("hidden", !showOnlinePay || isSpec);
+  el.btnConfirmWaBook.textContent = isSpec
+    ? "💬 Atau Booking via WhatsApp"
+    : "💬 Konfirmasi & Kirim ke WhatsApp Admin";
+
+  return true;
+}
+
+function openCartModal(stepName = "list") {
+  if (!renderCartModalBody()) return;
+  showCartStep(stepName);
+  el.cartModal.classList.remove("hidden");
+}
+
+function closeCartModal() {
+  el.cartModal.classList.add("hidden");
+}
+
+function handleCustomerBookingWa() {
+  pruneBookingCart(true);
+  const items = getSortedCartItems();
+  if (!items.length) {
+    showToast("Pilih minimal 1 jadwal terlebih dahulu.");
+    return;
+  }
+
+  const byDate = new Map();
+  for (const it of items) {
+    if (!byDate.has(it.date)) byDate.set(it.date, []);
+    byDate.get(it.date).push(it);
+  }
+  const total = items.reduce((sum, it) => sum + it.price, 0);
+
+  const memberLine = state.memberUser
+    ? `- Member: ${state.memberUser.display_name || state.memberUser.username} (@${state.memberUser.username} / ${state.memberUser.phone})\n`
+    : "";
+
+  const scheduleLines = [...byDate.entries()].map(([dStr, list], idx) => {
+    const jamStr = list.map((it) => formatHourRange(it.hour)).join(", ");
+    const subTotal = list.reduce((s, it) => s + it.price, 0);
+    return `${idx + 1}. ${formatDateLong(dStr)}\n   Jam: ${jamStr} (${list.length} jam • ${formatRp(subTotal)})`;
+  }).join("\n");
+
   const msg =
     `Halo Admin ${APP_CONFIG.arenaName}, saya mau booking lapangan:\n` +
     memberLine +
-    `- Tanggal: ${tanggalText}\n` +
-    `- Jam: ${jamList} (${sortedHours.length} jam)\n\n` +
+    `${scheduleLines}\n\n` +
+    `Total: ${items.length} jam (${formatRp(total)})\n` +
     `Mohon konfirmasi ketersediaan & pembayarannya. Terima kasih.`;
 
   const waUrl = buildWaUrl(APP_CONFIG.bookingWaNumber, msg);
+  closeCartModal();
   window.open(waUrl, "_blank", "noopener");
 }
 
@@ -1666,38 +1843,16 @@ async function handleSpecialInstantBooking() {
     showToast("Fitur Booking Langsung Tanpa DP khusus akun Member Special.");
     return;
   }
-  const sortedHours = [...state.customerSelectedHours].sort((a, b) => a - b);
-  if (!sortedHours.length) return;
-
-  for (const h of sortedHours) {
-    const sid = makeSlotId(state.selectedDate, h);
-    if (isSlotPast(state.selectedDate, h)) {
-      state.customerSelectedHours.delete(h);
-      renderAll();
-      showToast(`Jam ${formatHourRange(h)} sudah lewat.`);
-      return;
-    }
-    if (state.upcomingMap.has(sid) || state.manualMap.has(sid)) {
-      state.customerSelectedHours.delete(h);
-      renderAll();
-      showToast(`Jam ${formatHourRange(h)} baru saja terisi.`);
-      return;
-    }
+  pruneBookingCart(true);
+  const items = getSortedCartItems();
+  if (!items.length) {
+    closeCartModal();
+    return;
   }
 
-  const tanggalText = formatDateLong(state.selectedDate);
-  const jamList = sortedHours.map(formatHourRange).join(", ");
-  const okConfirm = confirm(
-    `Konfirmasi Booking Langsung (Member Special - Tanpa DP):\n\n` +
-    `• Nama: ${state.memberUser.display_name || state.memberUser.username}\n` +
-    `• Tanggal: ${tanggalText}\n` +
-    `• Jam: ${jamList} (${sortedHours.length} jam)\n\n` +
-    `Jadwal akan langsung dikunci (Booked) di aplikasi. Lanjutkan?`
-  );
-  if (!okConfirm) return;
-
-  el.btnSpecialBooking.disabled = true;
-  el.btnSpecialBooking.textContent = "⏳ Mengunci jadwal...";
+  el.confirmError.classList.add("hidden");
+  el.btnConfirmSpecialBook.disabled = true;
+  el.btnConfirmSpecialBook.textContent = "⏳ Mengunci semua jadwal...";
 
   try {
     const token = await getCurrentIdToken();
@@ -1708,8 +1863,7 @@ async function handleSpecialInstantBooking() {
         Authorization: `Bearer ${token}`
       },
       body: JSON.stringify({
-        date: state.selectedDate,
-        hours: sortedHours
+        items: items.map((it) => ({ date: it.date, hour: it.hour }))
       })
     });
     const data = await resp.json().catch(() => ({}));
@@ -1728,19 +1882,32 @@ async function handleSpecialInstantBooking() {
         no_wa: data.member_phone || state.memberUser.phone,
         keterangan: `Member Special (Tanpa DP) • @${state.memberUser.username}`,
         gosport_status: "pending_gosport",
-        total_amount: data.total_amount || 0
+        total_amount: s.price || 0
       });
     }
+
+    const bookedListHtml = (data.slots || []).map((s, idx) =>
+      `<div><strong>${idx + 1}. ${formatDateLong(s.date)}</strong> — ${formatHourRange(s.hour)} WITA (${formatRp(s.price)})</div>`
+    ).join("");
+
+    state.bookingCart.clear();
     state.customerSelectedHours.clear();
     saveLiveCache();
     renderAll();
-    showToast(`✅ Booking Member Special berhasil! ${sortedHours.length} jam langsung terkunci.`);
-    setActiveView("bookings");
+
+    el.cartSuccessDesc.textContent = `${(data.slots || []).length} jadwal Anda langsung terkunci Booked (Tanpa DP).`;
+    el.cartSuccessDetails.innerHTML =
+      `<div><strong>Pemesan:</strong> ${escapeHtml(data.member_name || state.memberUser.display_name)} (${escapeHtml(data.member_phone || state.memberUser.phone)})</div>` +
+      bookedListHtml +
+      `<div style="margin-top:4px;"><strong>Total Estimasi:</strong> ${formatRp(data.total_amount || 0)} (Tanpa DP)</div>`;
+    showCartStep("success");
+    showToast(`✅ ${(data.slots || []).length} jadwal Member Special berhasil dikunci!`);
   } catch (err) {
-    showToast("Gagal booking: " + (err.message || err));
+    el.confirmError.textContent = err.message || "Gagal memproses booking.";
+    el.confirmError.classList.remove("hidden");
   } finally {
-    el.btnSpecialBooking.disabled = false;
-    el.btnSpecialBooking.textContent = "⚡ Booking Langsung (Tanpa DP)";
+    el.btnConfirmSpecialBook.disabled = false;
+    el.btnConfirmSpecialBook.textContent = "⚡ Konfirmasi & Kunci Jadwal (Tanpa DP)";
   }
 }
 
@@ -2536,17 +2703,28 @@ function bindUIEvents() {
     const hour = Number(target.dataset.hour);
 
     if (action === "customer-toggle") {
+      const sid = makeSlotId(state.selectedDate, hour);
       if (isSlotPast(state.selectedDate, hour)) {
-        state.customerSelectedHours.delete(hour);
+        state.bookingCart.delete(sid);
         renderSlotsForSelectedDay();
         renderCustomerBookingBar();
         return;
       }
-      if (state.customerSelectedHours.has(hour)) {
-        state.customerSelectedHours.delete(hour);
+      if (state.bookingCart.has(sid)) {
+        state.bookingCart.delete(sid);
       } else {
-        state.customerSelectedHours.add(hour);
+        if (state.bookingCart.size >= 12) {
+          showToast("Maksimal 12 jadwal dalam 1 keranjang booking.");
+          return;
+        }
+        state.bookingCart.set(sid, {
+          slot_id: sid,
+          date: state.selectedDate,
+          hour,
+          time: `${pad2(hour)}:00`
+        });
       }
+      renderQuickDateStrip();
       renderSlotsForSelectedDay();
       renderCustomerBookingBar();
     } else if (action === "admin-create") {
@@ -2557,10 +2735,73 @@ function bindUIEvents() {
   });
 
   el.btnClearSelection.addEventListener("click", () => {
+    state.bookingCart.clear();
     state.customerSelectedHours.clear();
+    renderQuickDateStrip();
     renderSlotsForSelectedDay();
     renderCustomerBookingBar();
   });
+
+  // Keranjang Booking Multi-Tanggal & Pop-Up Konfirmasi
+  if (el.btnHeaderCart) el.btnHeaderCart.addEventListener("click", () => openCartModal("list"));
+  if (el.btnBarOpenCart) el.btnBarOpenCart.addEventListener("click", () => openCartModal("list"));
+  if (el.btnOpenCartModal) el.btnOpenCartModal.addEventListener("click", () => openCartModal("list"));
+  if (el.btnProceedConfirm) el.btnProceedConfirm.addEventListener("click", () => openCartModal("confirm"));
+  if (el.btnCloseCartModal) el.btnCloseCartModal.addEventListener("click", closeCartModal);
+  if (el.cartModal) {
+    el.cartModal.addEventListener("click", (ev) => {
+      if (ev.target === el.cartModal) closeCartModal();
+    });
+  }
+  if (el.cartItemsContainer) {
+    el.cartItemsContainer.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-remove-cart]");
+      if (!btn) return;
+      state.bookingCart.delete(btn.dataset.removeCart);
+      renderQuickDateStrip();
+      renderSlotsForSelectedDay();
+      renderCustomerBookingBar();
+      renderCartModalBody();
+    });
+  }
+  if (el.btnCartClearAll) {
+    el.btnCartClearAll.addEventListener("click", () => {
+      state.bookingCart.clear();
+      closeCartModal();
+      renderQuickDateStrip();
+      renderSlotsForSelectedDay();
+      renderCustomerBookingBar();
+      showToast("Keranjang booking dikosongkan.");
+    });
+  }
+  if (el.btnCartAddMore) {
+    el.btnCartAddMore.addEventListener("click", () => {
+      closeCartModal();
+      if (state.activeView !== "schedule") setActiveView("schedule");
+      showToast("Pilih tanggal lain di atas untuk menambah jadwal ke keranjang.");
+    });
+  }
+  if (el.btnCartGoConfirm) el.btnCartGoConfirm.addEventListener("click", () => openCartModal("confirm"));
+  if (el.btnConfirmBackCart) el.btnConfirmBackCart.addEventListener("click", () => showCartStep("list"));
+  if (el.btnConfirmSpecialBook) el.btnConfirmSpecialBook.addEventListener("click", handleSpecialInstantBooking);
+  if (el.btnConfirmWaBook) el.btnConfirmWaBook.addEventListener("click", handleCustomerBookingWa);
+  if (el.btnConfirmOnlineDp) {
+    el.btnConfirmOnlineDp.addEventListener("click", () => {
+      const items = getSortedCartItems();
+      if (!items.length) return;
+      state.selectedDate = items[0].date;
+      state.customerSelectedHours = new Set(items.filter((i) => i.date === state.selectedDate).map((i) => i.hour));
+      closeCartModal();
+      openPaymentModal();
+    });
+  }
+  if (el.btnCartSuccessBookings) {
+    el.btnCartSuccessBookings.addEventListener("click", () => {
+      closeCartModal();
+      setActiveView("bookings");
+    });
+  }
+  if (el.btnCartSuccessClose) el.btnCartSuccessClose.addEventListener("click", closeCartModal);
 
   el.btnBookingWa.addEventListener("click", handleCustomerBookingWa);
   if (el.btnSpecialBooking) el.btnSpecialBooking.addEventListener("click", handleSpecialInstantBooking);

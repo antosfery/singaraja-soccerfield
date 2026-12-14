@@ -238,6 +238,22 @@ body.header-over-hero .nav-link.is-active { background: var(--lime); color: #000
   color: var(--lime);
 }
 
+.btn-cart-pill {
+  background: #0a0a0a;
+  border: 1.5px solid var(--lime);
+  color: var(--lime);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.78rem;
+  font-weight: 900;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.btn-cart-pill:hover { background: var(--lime); color: #000000; }
+
 .btn-admin-toggle {
   background: rgba(255, 255, 255, 0.6);
   border: 1.5px solid rgba(0, 0, 0, 0.16);
@@ -994,6 +1010,23 @@ body.is-admin .schedule-view .community-banner { max-width: none; }
 }
 .date-chip:hover { border-color: #000000; }
 .date-chip.active { background: #000000; border-color: #000000; color: var(--lime); }
+.date-chip { position: relative; }
+.date-chip-cart-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #10b981;
+  color: #ffffff;
+  font-size: 0.62rem;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 .date-chip .dc-day { display: block; font-size: 0.67rem; font-weight: 600; opacity: 0.8; }
 .date-chip .dc-num { display: block; font-size: 1rem; font-weight: 800; margin: 1px 0; }
 .date-chip .dc-mon { display: block; font-size: 0.66rem; font-weight: 600; opacity: 0.8; }
@@ -1378,6 +1411,195 @@ body.has-booking-bar .fab-wa { bottom: 92px; }
 }
 .btn-special-book:hover { filter: brightness(1.06); }
 .btn-special-book:disabled { opacity: 0.65; cursor: wait; }
+.btn-block { width: 100%; justify-content: center; padding: 12px 18px; }
+.booking-bar-trigger {
+  background: transparent;
+  border: none;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  font-family: inherit;
+  flex: 1;
+  min-width: 0;
+}
+.btn-cart-view {
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  color: #ffffff;
+  border-radius: 999px;
+  padding: 9px 14px;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+.btn-cart-view:hover { background: rgba(255, 255, 255, 0.24); }
+.btn-cart-checkout {
+  background: var(--lime);
+  color: #000000;
+  border-radius: 999px;
+  padding: 10px 18px;
+  font-size: 0.86rem;
+  font-weight: 900;
+  box-shadow: 0 6px 18px rgba(147, 213, 255, 0.34);
+}
+.btn-cart-checkout:hover { background: var(--lime-hover); }
+
+/* ============================================================================
+   KERANJANG & POP-UP KONFIRMASI MATCH-TICKET
+   ============================================================================ */
+.cart-modal-card { max-width: 500px; }
+.cart-modal-head { background: #fafafa; }
+.cart-head-copy { display: flex; flex-direction: column; gap: 1px; }
+.cart-head-eyebrow {
+  font-size: 0.66rem;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #0284c7;
+}
+.cart-groups-list { display: flex; flex-direction: column; gap: 12px; }
+.cart-date-group {
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cart-date-heading {
+  font-size: 0.82rem;
+  font-weight: 900;
+  color: #0a0a0a;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.cart-slot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 8px 11px;
+}
+.cart-slot-time { font-size: 0.86rem; font-weight: 800; color: #0a0a0a; }
+.cart-slot-right { display: inline-flex; align-items: center; gap: 8px; }
+.cart-slot-price { font-size: 0.8rem; font-weight: 800; color: #047857; }
+.cart-remove-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #dc2626;
+  font-size: 0.72rem;
+  font-weight: 900;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.cart-remove-btn:hover { background: #dc2626; color: #ffffff; }
+.cart-total-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #0a0a0a;
+  color: #ffffff;
+  border-radius: 14px;
+  padding: 12px 15px;
+}
+.cart-total-label { display: block; font-size: 0.7rem; color: rgba(255, 255, 255, 0.68); }
+.cart-total-price { font-size: 1.1rem; font-weight: 900; color: var(--lime); }
+.cart-step-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Match-Ticket Confirmation Card */
+.confirm-ticket {
+  position: relative;
+  background: linear-gradient(155deg, #0b1220 0%, #0a0a0a 62%, #111827 100%);
+  color: #ffffff;
+  border-radius: 20px;
+  padding: 18px 18px 16px;
+  border: 1px solid rgba(147, 213, 255, 0.28);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+}
+.confirm-ticket-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.confirm-ticket-brand { display: flex; align-items: center; gap: 10px; }
+.confirm-ball {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: rgba(147, 213, 255, 0.16);
+  border: 1px solid rgba(147, 213, 255, 0.35);
+  display: grid;
+  place-items: center;
+  font-size: 1.15rem;
+}
+.confirm-arena { font-size: 0.86rem; font-weight: 900; letter-spacing: 0.04em; }
+.confirm-sub { font-size: 0.74rem; color: rgba(255, 255, 255, 0.74); }
+.confirm-mode-pill {
+  font-size: 0.7rem;
+  font-weight: 900;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--lime);
+  color: #000000;
+}
+.confirm-mode-pill.is-special {
+  background: linear-gradient(135deg, #fde047 0%, #f59e0b 100%);
+  color: #0a0a0a;
+}
+.confirm-ticket-divider {
+  position: relative;
+  border-top: 1.5px dashed rgba(255, 255, 255, 0.22);
+  margin: 14px 0;
+}
+.confirm-slots-title {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--lime);
+  margin-bottom: 9px;
+}
+.confirm-slots-list { display: flex; flex-direction: column; gap: 7px; max-height: 220px; overflow-y: auto; }
+.confirm-slot-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 9px 12px;
+}
+.confirm-slot-day { font-size: 0.84rem; font-weight: 800; color: #ffffff; }
+.confirm-slot-hour { font-size: 0.76rem; color: var(--lime); font-weight: 700; margin-top: 1px; }
+.confirm-slot-price { font-size: 0.8rem; font-weight: 800; color: rgba(255, 255, 255, 0.9); white-space: nowrap; }
+.confirm-total-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.confirm-total-cap { display: block; font-size: 0.86rem; font-weight: 800; color: #ffffff; }
+.confirm-total-note { display: block; font-size: 0.72rem; color: rgba(255, 255, 255, 0.68); margin-top: 2px; }
+.confirm-total-amount { font-size: 1.3rem; font-weight: 900; color: var(--lime); white-space: nowrap; }
+.confirm-action-stack { display: flex; flex-direction: column; gap: 8px; }
 .btn-pay-dp:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* Modal Payment DP 50% & QRIS */
