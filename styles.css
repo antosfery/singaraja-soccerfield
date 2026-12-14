@@ -480,16 +480,18 @@ body.header-over-hero .btn-admin-toggle:hover {
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: #f4f4f5;
-  border: 1px solid var(--border);
-  display: grid;
-  place-items: center;
-  font-size: 1.1rem;
+  background: #eff8ff;
+  border: 1px solid #cde8ff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  font-size: 1.15rem;
   flex-shrink: 0;
 }
 
-.strip-item strong { display: block; font-size: 0.88rem; color: #000000; }
-.strip-item span { display: block; font-size: 0.8rem; color: var(--muted); }
+.strip-item > div strong { display: block; font-size: 0.88rem; color: #000000; }
+.strip-item > div span { display: block; font-size: 0.8rem; color: var(--muted); }
 
 /* ============================================================================
    SECTIONS & EDITORIAL HEADINGS
