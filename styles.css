@@ -1390,6 +1390,8 @@ input:focus, select:focus { outline: none; border-color: #000000; }
   .topbar-inner { padding: 0 12px; height: 62px; gap: 6px; }
   .brand-title { font-size: 0.82rem; }
   .subtitle { font-size: 0.65rem; }
+  body.is-admin .topbar-actions .badge { display: none; }
+  body.is-admin #btnExportCsv { padding: 6px 8px; font-size: 0.72rem; }
   .btn-member-toggle, .btn-admin-toggle { padding: 6px 10px; font-size: 0.73rem; }
   .hero-inner { padding: 84px 16px 28px; }
   .schedule-view { padding-top: 62px; }
