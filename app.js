@@ -13,7 +13,7 @@ const DEMO_ADMIN_KEY = "gosport_demo_admin_logged_in";
 const DEMO_MEMBERS_KEY = "gosport_demo_members_v1";
 const DEMO_MEMBER_SESSION_KEY = "gosport_demo_member_session_v1";
 const MEMBER_PHONE_MAP_KEY = "gosport_member_phone_map_v1";
-const LIVE_CACHE_KEY = "gosport_live_schedule_cache_v2";
+const LIVE_CACHE_KEY = "gosport_live_schedule_cache_v3";
 
 const state = {
   useFirebase: isFirebaseConfigured(),
@@ -331,7 +331,7 @@ function restoreLiveCache() {
 
 async function loadPublicScheduleFallback() {
   try {
-    const resp = await fetch("./data/public_schedule.json?v=20261214r", { cache: "no-store" });
+    const resp = await fetch(`./data/public_schedule.json?t=${Date.now()}`, { cache: "no-store" });
     if (!resp.ok) return false;
     const pub = await resp.json();
     if (pub.upcoming) {
