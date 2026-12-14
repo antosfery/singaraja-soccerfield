@@ -176,11 +176,8 @@
         <button id="btnExportCsv" class="btn btn-outline hidden" type="button" title="Unduh rekap CSV/Excel">
           ⬇ Export
         </button>
-        <button id="btnMemberMenu" class="btn btn-member-toggle" type="button">
-          👤 Member
-        </button>
-        <button id="btnAdminAuth" class="btn btn-admin-toggle" type="button">
-          Admin
+        <button id="btnAdminAuth" class="btn btn-member-toggle" type="button">
+          Login
         </button>
       </div>
     </div>
@@ -706,21 +703,12 @@
         </svg>
         <span>Cek Jadwal</span>
       </button>
-      <button type="button" class="dock-btn" id="btnDockMember">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
-          <circle cx="9" cy="7" r="4"></circle>
-          <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
-          <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-        </svg>
-        <span id="dockMemberLabel">Member</span>
-      </button>
       <button type="button" class="dock-btn" id="btnDockAdmin">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="8" r="5"></circle>
           <path d="M20 21a8 8 0 0 0-16 0"></path>
         </svg>
-        <span id="dockAdminLabel">Admin</span>
+        <span id="dockAdminLabel">Login</span>
       </button>
     </div>
   </nav>
@@ -910,24 +898,40 @@
     </div>
   </div>
 
-  <!-- Modal Member (Daftar / Masuk / Profil Member — Tanpa Verifikasi Sulit) -->
+  <!-- Modal Login Terpadu (Member & Admin otomatis sesuai role + Daftar Member cepat) -->
   <div id="memberModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="memberModalTitle">
     <div class="modal-card modal-card-sm">
       <div class="modal-header">
-        <h3 id="memberModalTitle">Member Singaraja Soccerfield</h3>
+        <h3 id="memberModalTitle">Login Singaraja Soccerfield</h3>
         <button class="btn-icon" id="btnCloseMemberModal" type="button" aria-label="Tutup">✕</button>
       </div>
 
       <div class="modal-body">
-        <!-- View Auth: Tab Daftar / Masuk -->
+        <!-- View Auth: Tab Login (Member & Admin) / Daftar Member -->
         <div id="memberAuthView">
           <div class="member-tabs" role="tablist">
-            <button type="button" id="tabMemberRegister" class="member-tab-btn is-active" data-member-tab="register">Daftar Member</button>
-            <button type="button" id="tabMemberLogin" class="member-tab-btn" data-member-tab="login">Masuk Member</button>
+            <button type="button" id="tabMemberLogin" class="member-tab-btn is-active" data-member-tab="login">Login</button>
+            <button type="button" id="tabMemberRegister" class="member-tab-btn" data-member-tab="register">Daftar Member</button>
           </div>
 
+          <!-- Form Login Terpadu (otomatis deteksi Admin -> Menu Admin, Member -> Dashboard) -->
+          <form id="memberLoginForm" style="display:flex;flex-direction:column;gap:11px;margin-top:12px;">
+            <div class="form-row">
+              <label for="loginMemberIdentifier" class="field-label">Username, No HP, atau Email *</label>
+              <input id="loginMemberIdentifier" type="text" autocomplete="username" placeholder="Masukkan username, No HP, atau email" required />
+            </div>
+            <div class="form-row">
+              <label for="loginMemberPassword" class="field-label">Password *</label>
+              <input id="loginMemberPassword" type="password" autocomplete="current-password" placeholder="Masukkan password" required />
+            </div>
+            <div id="memberLoginError" class="alert alert-danger hidden"></div>
+            <button id="btnSubmitMemberLogin" class="btn-lime btn-lime-sm btn-lime-full" type="submit">
+              Login
+            </button>
+          </form>
+
           <!-- Form Daftar Member (4 Field Simpel: No HP, Username, Password, Ulangi Password) -->
-          <form id="memberRegisterForm" style="display:flex;flex-direction:column;gap:11px;margin-top:12px;">
+          <form id="memberRegisterForm" class="hidden" style="display:flex;flex-direction:column;gap:11px;margin-top:12px;">
             <div class="member-quick-note">
               ✨ Daftar cepat tanpa kode OTP &amp; tanpa verifikasi email — langsung aktif!
             </div>
@@ -952,25 +956,9 @@
               Daftar Member Sekarang
             </button>
           </form>
-
-          <!-- Form Masuk Member -->
-          <form id="memberLoginForm" class="hidden" style="display:flex;flex-direction:column;gap:11px;margin-top:12px;">
-            <div class="form-row">
-              <label for="loginMemberIdentifier" class="field-label">Username atau No HP *</label>
-              <input id="loginMemberIdentifier" type="text" autocomplete="username" placeholder="Masukkan username atau No HP" required />
-            </div>
-            <div class="form-row">
-              <label for="loginMemberPassword" class="field-label">Password *</label>
-              <input id="loginMemberPassword" type="password" autocomplete="current-password" placeholder="Masukkan password" required />
-            </div>
-            <div id="memberLoginError" class="alert alert-danger hidden"></div>
-            <button id="btnSubmitMemberLogin" class="btn-lime btn-lime-sm btn-lime-full" type="submit">
-              Masuk Member
-            </button>
-          </form>
         </div>
 
-        <!-- View Profil Member (setelah login) -->
+        <!-- View Profil Member (setelah login sebagai Member) -->
         <div id="memberProfileView" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
           <div class="member-profile-card">
             <div class="member-avatar" id="memberAvatar">M</div>
@@ -1002,45 +990,8 @@
     </div>
   </div>
 
-  <!-- Modal Login Admin -->
-  <div id="authModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
-    <div class="modal-card modal-card-sm">
-      <div class="modal-header">
-        <h3 id="authModalTitle">Login Admin</h3>
-        <button class="btn-icon" id="btnCloseAuthModal" type="button" aria-label="Tutup">✕</button>
-      </div>
-      <form id="authForm" class="modal-body">
-        <div id="authModeDesc" class="muted"></div>
-        <div id="authFirebaseFields" class="hidden">
-          <div class="form-row">
-            <label for="authEmail" class="field-label">Email Admin Firebase</label>
-            <input id="authEmail" type="email" placeholder="admin@singarajasoccerfield.com" autocomplete="username" />
-          </div>
-          <div class="form-row">
-            <label for="authPassword" class="field-label">Password</label>
-            <input id="authPassword" type="password" placeholder="••••••••" autocomplete="current-password" />
-          </div>
-        </div>
-        <div id="authDemoFields" class="hidden">
-          <div class="form-row">
-            <label for="authPin" class="field-label">PIN Admin</label>
-            <input id="authPin" type="password" inputmode="numeric" placeholder="Masukkan PIN Admin" />
-          </div>
-        </div>
-        <div id="authError" class="alert alert-danger hidden"></div>
-        <div class="modal-footer">
-          <span></span>
-          <div class="modal-footer-right">
-            <button id="btnCancelAuth" class="btn btn-outline" type="button">Batal</button>
-            <button id="btnSubmitAuth" class="btn btn-primary" type="submit">Masuk</button>
-          </div>
-        </div>
-      </form>
-    </div>
-  </div>
-
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261214m"></script>
+  <script type="module" src="./app.js?v=20261214n"></script>
 </body>
 </html>

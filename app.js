@@ -53,9 +53,6 @@ const el = {
   previewBanner: document.getElementById("previewBanner"),
   btnDemoHint: document.getElementById("btnDemoHint"),
   btnExportCsv: document.getElementById("btnExportCsv"),
-  btnMemberMenu: document.getElementById("btnMemberMenu"),
-  btnDockMember: document.getElementById("btnDockMember"),
-  dockMemberLabel: document.getElementById("dockMemberLabel"),
   btnAdminAuth: document.getElementById("btnAdminAuth"),
   btnAdminLogoutAlt: document.getElementById("btnAdminLogoutAlt"),
   memberModal: document.getElementById("memberModal"),
@@ -172,17 +169,6 @@ const el = {
   btnSubmitClosure: document.getElementById("btnSubmitClosure"),
   btnCloseClosureModal: document.getElementById("btnCloseClosureModal"),
   btnCancelClosure: document.getElementById("btnCancelClosure"),
-  authModal: document.getElementById("authModal"),
-  authForm: document.getElementById("authForm"),
-  authModeDesc: document.getElementById("authModeDesc"),
-  authFirebaseFields: document.getElementById("authFirebaseFields"),
-  authDemoFields: document.getElementById("authDemoFields"),
-  authEmail: document.getElementById("authEmail"),
-  authPassword: document.getElementById("authPassword"),
-  authPin: document.getElementById("authPin"),
-  authError: document.getElementById("authError"),
-  btnCloseAuthModal: document.getElementById("btnCloseAuthModal"),
-  btnCancelAuth: document.getElementById("btnCancelAuth"),
   toast: document.getElementById("toast")
 };
 
@@ -581,24 +567,27 @@ function renderHeaderAndVisibility() {
   el.previewBanner.classList.toggle("hidden", !(isAdmin && !state.useFirebase));
   if (el.publicTopNav) el.publicTopNav.classList.toggle("hidden", isAdmin);
 
-  if (el.btnMemberMenu) {
-    el.btnMemberMenu.classList.toggle("hidden", isAdmin);
-    el.btnMemberMenu.classList.toggle("is-logged-in", isMember);
-    el.btnMemberMenu.textContent = isMember ? `👤 @${state.memberUser.username}` : "👤 Member";
-  }
-  if (el.dockMemberLabel) {
-    el.dockMemberLabel.textContent = isMember ? `@${state.memberUser.username.slice(0, 8)}` : "Member";
-  }
-  if (el.btnDockMember) {
-    el.btnDockMember.classList.toggle("is-active", isMember);
-  }
-
   el.mainLayout.classList.toggle("admin-layout", isAdmin);
   el.mainLayout.classList.toggle("public-layout", !isAdmin);
 
-  el.btnAdminAuth.textContent = isAdmin ? "🔓 Keluar Admin" : "Admin";
+  // Satu tombol terpadu: Login (publik) | @username (Member) | Keluar Admin (Admin)
+  el.btnAdminAuth.textContent = isAdmin
+    ? "🔓 Keluar Admin"
+    : isMember
+      ? `👤 @${state.memberUser.username}`
+      : "Login";
+  el.btnAdminAuth.classList.toggle("is-logged-in", isAdmin || isMember);
   el.btnAdminAuth.classList.toggle("active", isAdmin);
-  if (el.dockAdminLabel) el.dockAdminLabel.textContent = isAdmin ? "Keluar" : "Admin";
+  if (el.dockAdminLabel) {
+    el.dockAdminLabel.textContent = isAdmin
+      ? "Keluar"
+      : isMember
+        ? `@${state.memberUser.username.slice(0, 8)}`
+        : "Login";
+  }
+  if (el.btnDockAdmin) {
+    el.btnDockAdmin.classList.toggle("is-active", isMember);
+  }
 
   // Sinkronkan status aktif navigasi atas & bottom dock
   document.querySelectorAll("[data-nav]").forEach((btn) => {
@@ -1517,7 +1506,7 @@ function switchMemberTab(tab) {
   el.memberLoginError.classList.add("hidden");
 }
 
-function renderMemberModalContent(defaultTab = "register") {
+function renderMemberModalContent(defaultTab = "login") {
   if (state.memberUser) {
     el.memberModalTitle.textContent = "Akun Member Anda";
     el.memberAuthView.classList.add("hidden");
@@ -1526,18 +1515,14 @@ function renderMemberModalContent(defaultTab = "register") {
     el.memberProfileName.textContent = `@${state.memberUser.username}`;
     el.memberProfilePhone.textContent = `📱 ${state.memberUser.phone || "-"}`;
   } else {
-    el.memberModalTitle.textContent = "Member Singaraja Soccerfield";
+    el.memberModalTitle.textContent = "Login Singaraja Soccerfield";
     el.memberProfileView.classList.add("hidden");
     el.memberAuthView.classList.remove("hidden");
     switchMemberTab(defaultTab);
   }
 }
 
-function openMemberModal(defaultTab = "register") {
-  if (state.adminUser) {
-    showToast("Keluar dari Mode Admin terlebih dahulu untuk membuka menu Member.");
-    return;
-  }
+function openMemberModal(defaultTab = "login") {
   renderMemberModalContent(defaultTab);
   el.memberModal.classList.remove("hidden");
 }
@@ -1661,7 +1646,7 @@ async function handleMemberLogin(ev) {
   const rawId = el.loginMemberIdentifier.value.trim();
   const password = el.loginMemberPassword.value;
   if (!rawId || !password) {
-    el.memberLoginError.textContent = "Isi Username / No HP dan Password.";
+    el.memberLoginError.textContent = "Isi Username / No HP / Email dan Password.";
     el.memberLoginError.classList.remove("hidden");
     return;
   }
@@ -1670,6 +1655,70 @@ async function handleMemberLogin(ev) {
   el.btnSubmitMemberLogin.textContent = "Memeriksa...";
 
   try {
+    const looksLikeEmail = rawId.includes("@");
+
+    // 1. Login pakai Email (Admin atau akun Firebase Email)
+    if (looksLikeEmail) {
+      if (!state.useFirebase) {
+        if (isAdminEmail(rawId) && password === APP_CONFIG.demoAdminPin) {
+          state.adminUser = { email: rawId };
+          state.memberUser = null;
+          localStorage.setItem(DEMO_ADMIN_KEY, "1");
+          el.memberLoginForm.reset();
+          closeMemberModal();
+          renderAll();
+          showToast("Login Admin berhasil — diarahkan ke Menu Admin.");
+          return;
+        }
+        throw new Error("Email atau password salah.");
+      }
+
+      if (!state.fbModules?.auth || !state.auth) {
+        throw new Error("Koneksi sedang memuat, coba 2 detik lagi.");
+      }
+      const { signInWithEmailAndPassword } = state.fbModules.auth;
+      const cred = await signInWithEmailAndPassword(state.auth, rawId, password);
+
+      // Cek rules role: Admin -> Menu Admin, Member -> tetap di Dashboard
+      if (isAdminEmail(cred.user.email)) {
+        state.adminUser = { email: cred.user.email };
+        state.memberUser = null;
+        state.customerSelectedHours.clear();
+        el.memberLoginForm.reset();
+        closeMemberModal();
+        renderAll();
+        showToast("Login Admin berhasil — diarahkan ke Menu Admin.");
+        return;
+      }
+
+      if (isMemberEmail(cred.user.email)) {
+        state.adminUser = null;
+        state.memberUser = parseMemberFromFirebaseUser(cred.user);
+        el.memberLoginForm.reset();
+        closeMemberModal();
+        renderAll();
+        showToast(`Berhasil login sebagai Member @${state.memberUser.username}.`);
+        return;
+      }
+
+      // Akun tidak termasuk role Admin maupun Member -> tolak dengan aman
+      await state.fbModules.auth.signOut(state.auth).catch(() => {});
+      throw new Error("Akun ini belum terdaftar sebagai Admin atau Member.");
+    }
+
+    // 2. Mode Preview Admin cepat ("admin" + PIN)
+    if (!state.useFirebase && rawId.toLowerCase() === "admin" && password === APP_CONFIG.demoAdminPin) {
+      state.adminUser = { email: "Admin (Preview)" };
+      state.memberUser = null;
+      localStorage.setItem(DEMO_ADMIN_KEY, "1");
+      el.memberLoginForm.reset();
+      closeMemberModal();
+      renderAll();
+      showToast("Login Admin berhasil — diarahkan ke Menu Admin.");
+      return;
+    }
+
+    // 3. Login Member memakai Username atau No HP -> tetap di Dashboard publik
     let usernameLower = normalizeUsername(rawId);
     const digitsOnly = rawId.replace(/[\s\-+()]/g, "");
     const looksLikePhone = /^\d{9,15}$/.test(digitsOnly);
@@ -1690,7 +1739,7 @@ async function handleMemberLogin(ev) {
         }
       }
       if (!mapped) {
-        throw new Error("No HP belum ditemukan di perangkat ini. Coba masuk menggunakan Username Anda.");
+        throw new Error("No HP belum ditemukan di perangkat ini. Coba login menggunakan Username Anda.");
       }
       usernameLower = mapped;
     }
@@ -1701,6 +1750,7 @@ async function handleMemberLogin(ev) {
       }
       const { signInWithEmailAndPassword } = state.fbModules.auth;
       const cred = await signInWithEmailAndPassword(state.auth, memberSynthEmail(usernameLower), password);
+      state.adminUser = null;
       state.memberUser = parseMemberFromFirebaseUser(cred.user);
       if (state.memberUser.phone && state.memberUser.phone !== "-") {
         saveLocalPhoneMap(state.memberUser.phone, state.memberUser.username);
@@ -1711,28 +1761,29 @@ async function handleMemberLogin(ev) {
       if (!m || m.password !== password) {
         throw new Error("Username / No HP atau Password salah.");
       }
+      state.adminUser = null;
       state.memberUser = { uid: "demo_" + usernameLower, username: m.username, phone: m.phone };
       localStorage.setItem(DEMO_MEMBER_SESSION_KEY, JSON.stringify(state.memberUser));
     }
 
     el.memberLoginForm.reset();
-    renderAll();
     closeMemberModal();
-    showToast(`Berhasil masuk sebagai Member @${state.memberUser.username}.`);
+    renderAll();
+    showToast(`Berhasil login sebagai Member @${state.memberUser.username}.`);
   } catch (err) {
-    let msg = err.message || "Gagal masuk.";
+    let msg = err.message || "Gagal login.";
     if (
       err.code === "auth/invalid-credential" ||
       err.code === "auth/wrong-password" ||
       err.code === "auth/user-not-found"
     ) {
-      msg = "Username / No HP atau Password salah.";
+      msg = "Username / No HP / Email atau Password salah.";
     }
     el.memberLoginError.textContent = msg;
     el.memberLoginError.classList.remove("hidden");
   } finally {
     el.btnSubmitMemberLogin.disabled = false;
-    el.btnSubmitMemberLogin.textContent = "Masuk Member";
+    el.btnSubmitMemberLogin.textContent = "Login";
   }
 }
 
@@ -1754,75 +1805,17 @@ async function handleMemberLogout() {
 }
 
 // ============================================================================
-// LOGIN ADMIN, PENCARIAN & EXPORT CSV
+// TOMBOL LOGIN TERPADU, PENCARIAN & EXPORT CSV
 // ============================================================================
 
-function openAuthModal() {
-  el.authError.classList.add("hidden");
-  if (state.useFirebase) {
-    el.authModeDesc.textContent = "Login Admin Firebase untuk melihat detail pelanggan dan menutup jadwal.";
-    el.authFirebaseFields.classList.remove("hidden");
-    el.authDemoFields.classList.add("hidden");
-  } else {
-    el.authModeDesc.textContent = "Masukkan PIN Admin untuk melihat detail booking dan mengelola jadwal tutup.";
-    el.authFirebaseFields.classList.add("hidden");
-    el.authDemoFields.classList.remove("hidden");
-    el.authPin.value = "";
-  }
-  el.authModal.classList.remove("hidden");
-}
-
-function closeAuthModal() {
-  el.authModal.classList.add("hidden");
-}
-
-async function handleAuthSubmit(ev) {
-  ev.preventDefault();
-  el.authError.classList.add("hidden");
-
-  if (state.useFirebase) {
-    if (!state.fbModules?.auth || !state.auth) {
-      el.authError.textContent = "Firebase Auth masih memuat, silakan coba 2 detik lagi.";
-      el.authError.classList.remove("hidden");
-      return;
-    }
-    try {
-      const emailInput = el.authEmail.value.trim();
-      if (!isAdminEmail(emailInput)) {
-        el.authError.textContent = "Akun ini bukan akun Admin. Untuk member silakan login melalui menu Member.";
-        el.authError.classList.remove("hidden");
-        return;
-      }
-      const { signInWithEmailAndPassword } = state.fbModules.auth;
-      await signInWithEmailAndPassword(state.auth, emailInput, el.authPassword.value);
-      closeAuthModal();
-      showToast("Login Admin berhasil.");
-    } catch (err) {
-      el.authError.textContent = "Email atau password salah: " + err.message;
-      el.authError.classList.remove("hidden");
-    }
-  } else {
-    if (el.authPin.value.trim() === APP_CONFIG.demoAdminPin) {
-      state.adminUser = { email: "Admin (Preview)" };
-      state.customerSelectedHours.clear();
-      localStorage.setItem(DEMO_ADMIN_KEY, "1");
-      closeAuthModal();
-      renderAll();
-      showToast("Mode Admin aktif — detail booking & tombol tutup jadwal ditampilkan.");
-    } else {
-      el.authError.textContent = "PIN Admin salah. Silakan coba lagi.";
-      el.authError.classList.remove("hidden");
-    }
-  }
-}
-
 async function handleAdminAuthClick() {
+  // Jika belum login Admin -> buka modal Login terpadu (atau Profil Member jika sudah login Member)
   if (!state.adminUser) {
-    openAuthModal();
+    openMemberModal("login");
     return;
   }
 
-  // Langsung kembalikan UI ke tampilan pelanggan seketika
+  // Jika sedang login Admin -> langsung keluar ke tampilan pelanggan seketika
   state.adminUser = null;
   state.customerSelectedHours.clear();
   renderAll();
@@ -2004,13 +1997,8 @@ function bindUIEvents() {
   if (el.btnAdminLogoutAlt) {
     el.btnAdminLogoutAlt.addEventListener("click", handleAdminAuthClick);
   }
-  el.authForm.addEventListener("submit", handleAuthSubmit);
-  el.btnCloseAuthModal.addEventListener("click", closeAuthModal);
-  el.btnCancelAuth.addEventListener("click", closeAuthModal);
 
-  // Menu Member (Daftar / Masuk / Profil)
-  if (el.btnMemberMenu) el.btnMemberMenu.addEventListener("click", () => openMemberModal("register"));
-  if (el.btnDockMember) el.btnDockMember.addEventListener("click", () => openMemberModal("register"));
+  // Modal Login Terpadu (Member & Admin + Daftar Member)
   if (el.btnCloseMemberModal) el.btnCloseMemberModal.addEventListener("click", closeMemberModal);
   if (el.memberModal) {
     el.memberModal.addEventListener("click", (ev) => {
