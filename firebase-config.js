@@ -35,11 +35,11 @@ export const APP_CONFIG = {
   // Kosongkan "" untuk menjalankan Mode Simulasi Sandbox langsung di browser (localhost).
   paymentApiBaseUrl: "",
   pricing: {
-    morningRate: 700000, // 07:00 - 15:00 (Reguler)
-    eveningRate: 850000, // 16:00 - 24:00 (Reguler)
+    weekday: { morning: 650000, midday: 600000, evening: 800000 }, // 06-09, 10-15, 16-23 (Senin-Jumat)
+    weekend: { morning: 700000, midday: 600000, evening: 850000 }, // 06-09, 10-15, 16-23 (Sabtu-Minggu & Hari Libur)
     dpPercent: 50
   },
-  openHour: 7,   // Jam buka tampilan kalender (07:00)
+  openHour: 6,   // Jam buka tampilan kalender (06:00)
   closeHour: 23, // Slot terakhir yang ditampilkan (23:00 -> 23:00 - 00:00)
   timezoneLabel: "WITA (UTC+8)",
   demoAdminPin: "1234"

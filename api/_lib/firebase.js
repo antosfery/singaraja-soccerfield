@@ -42,13 +42,25 @@ function verifyMidtransSignature(orderId, statusCode, grossAmount, signatureKey)
   return expected === String(signatureKey || "").toLowerCase();
 }
 
-// Tarif Reguler Singaraja Soccerfield (server-side authoritative)
-function getHourlyRate(hourInt) {
-  return hourInt < 16 ? 700000 : 850000;
+// Pricelist Resmi Singaraja Soccerfield (server-side authoritative)
+// Senin-Jumat: 06-09 (650rb), 10-15 (600rb), 16-23 (800rb)
+// Sabtu-Minggu / Libur: 06-09 (700rb), 10-15 (600rb), 16-23 (850rb)
+function isWeekendDate(dateStr) {
+  if (!dateStr) return false;
+  const [y, m, d] = String(dateStr).split("-").map(Number);
+  const day = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return day === 0 || day === 6;
 }
 
-function calculateBookingPricing(hours) {
-  const totalAmount = hours.reduce((sum, h) => sum + getHourlyRate(Number(h)), 0);
+function getHourlyRate(hourInt, dateStr) {
+  const weekend = isWeekendDate(dateStr);
+  if (hourInt <= 9) return weekend ? 700000 : 650000;
+  if (hourInt <= 15) return 600000;
+  return weekend ? 850000 : 800000;
+}
+
+function calculateBookingPricing(hours, dateStr) {
+  const totalAmount = hours.reduce((sum, h) => sum + getHourlyRate(Number(h), dateStr), 0);
   const dpAmount = Math.round(totalAmount * 0.5);
   const remainingAmount = totalAmount - dpAmount;
   return { totalAmount, dpAmount, remainingAmount };

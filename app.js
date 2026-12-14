@@ -1,4 +1,4 @@
-import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261214m";
+import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261214o";
 
 const HARI_ID = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 const HARI_SHORT = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
@@ -862,13 +862,25 @@ function renderSlotsForSelectedDay() {
     : `<p class="muted">Tidak ada slot untuk filter ini.</p>`;
 }
 
-function getHourlyRegulerRate(hourInt) {
-  const p = APP_CONFIG.pricing || { morningRate: 700000, eveningRate: 850000 };
-  return hourInt < 16 ? p.morningRate : p.eveningRate;
+function isWeekendDate(dateStr) {
+  if (!dateStr) return false;
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const day = new Date(y, m - 1, d).getDay();
+  return day === 0 || day === 6; // Minggu = 0, Sabtu = 6
 }
 
-function calcSelectedPricing(hoursArr) {
-  const total = hoursArr.reduce((sum, h) => sum + getHourlyRegulerRate(h), 0);
+function getHourlyRegulerRate(hourInt, dateStr = state.selectedDate) {
+  const p = APP_CONFIG.pricing || {};
+  const rates = isWeekendDate(dateStr)
+    ? (p.weekend || { morning: 700000, midday: 600000, evening: 850000 })
+    : (p.weekday || { morning: 650000, midday: 600000, evening: 800000 });
+  if (hourInt <= 9) return rates.morning;
+  if (hourInt <= 15) return rates.midday;
+  return rates.evening;
+}
+
+function calcSelectedPricing(hoursArr, dateStr = state.selectedDate) {
+  const total = hoursArr.reduce((sum, h) => sum + getHourlyRegulerRate(h, dateStr), 0);
   const dpPct = (APP_CONFIG.pricing && APP_CONFIG.pricing.dpPercent) || 50;
   const dp = Math.round((total * dpPct) / 100);
   return { total, dp, remaining: total - dp, dpPct };

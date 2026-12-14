@@ -23,7 +23,7 @@ module.exports = async function handler(req, res) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
       return res.status(400).json({ error: "Format tanggal tidak valid (YYYY-MM-DD)." });
     }
-    const hours = [...new Set(hoursRaw.map(Number).filter((h) => Number.isInteger(h) && h >= 7 && h <= 23))].sort((a, b) => a - b);
+    const hours = [...new Set(hoursRaw.map(Number).filter((h) => Number.isInteger(h) && h >= 6 && h <= 23))].sort((a, b) => a - b);
     if (!hours.length || hours.length > 6) {
       return res.status(400).json({ error: "Pilih minimal 1 jam (maksimal 6 jam)." });
     }
@@ -49,7 +49,7 @@ module.exports = async function handler(req, res) {
       slot_id: `${dateStr}_${pad2(h)}:00`
     }));
 
-    const { totalAmount, dpAmount, remainingAmount } = calculateBookingPricing(hours);
+    const { totalAmount, dpAmount, remainingAmount } = calculateBookingPricing(hours, dateStr);
 
     // 1) Kunci slot secara ATOMIK (anti-bentrok terhadap GoSport Upcoming, Tutup Manual, & Hold pelanggan lain)
     await db.runTransaction(async (tx) => {
