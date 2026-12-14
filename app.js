@@ -1,4 +1,4 @@
-import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261214b";
+import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261214c";
 
 const HARI_ID = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 const HARI_SHORT = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
@@ -17,6 +17,8 @@ const state = {
   auth: null,
   fbModules: null,
   adminUser: null,
+  isLoading: true,
+  loadError: null,
   upcomingMap: new Map(), // slot_id -> booking object
   manualMap: new Map(),   // slot_id -> closure object
   memberPhones: new Set(), // handphone dengan >= 3 booking -> dianggap Member
@@ -42,6 +44,7 @@ const el = {
   btnDemoHint: document.getElementById("btnDemoHint"),
   btnExportCsv: document.getElementById("btnExportCsv"),
   btnAdminAuth: document.getElementById("btnAdminAuth"),
+  btnAdminLogoutAlt: document.getElementById("btnAdminLogoutAlt"),
   adminStatsSection: document.getElementById("adminStatsSection"),
   adminSidebar: document.getElementById("adminSidebar"),
   adminFilterBar: document.getElementById("adminFilterBar"),
@@ -206,10 +209,85 @@ async function initApp() {
   }
 }
 
+function decodeFsVal(v) {
+  if (!v || typeof v !== "object") return null;
+  if ("stringValue" in v) return v.stringValue;
+  if ("integerValue" in v) return Number(v.integerValue);
+  if ("doubleValue" in v) return Number(v.doubleValue);
+  if ("booleanValue" in v) return Boolean(v.booleanValue);
+  if ("nullValue" in v) return null;
+  if ("timestampValue" in v) return v.timestampValue;
+  if ("arrayValue" in v) return (v.arrayValue.values || []).map(decodeFsVal);
+  if ("mapValue" in v) {
+    const out = {};
+    for (const [k, fv] of Object.entries(v.mapValue.fields || {})) out[k] = decodeFsVal(fv);
+    return out;
+  }
+  return null;
+}
+
+function decodeFsDoc(docObj) {
+  const out = {};
+  for (const [k, fv] of Object.entries(docObj.fields || {})) out[k] = decodeFsVal(fv);
+  const id = (docObj.name || "").split("/").pop();
+  return { id, data: out };
+}
+
+async function fetchFirestoreCollectionRest(colName) {
+  const base = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/${colName}`;
+  const results = [];
+  let pageToken = "";
+  do {
+    const url = `${base}?pageSize=300${pageToken ? "&pageToken=" + encodeURIComponent(pageToken) : ""}`;
+    const resp = await fetch(url, { cache: "no-store" });
+    if (!resp.ok) throw new Error(`Firestore REST ${colName} HTTP ${resp.status}`);
+    const body = await resp.json();
+    for (const d of body.documents || []) results.push(decodeFsDoc(d));
+    pageToken = body.nextPageToken || "";
+  } while (pageToken);
+  return results;
+}
+
+async function loadDataViaFirestoreRest() {
+  const [upDocs, manDocs, metaDocs] = await Promise.all([
+    fetchFirestoreCollectionRest("upcoming_bookings"),
+    fetchFirestoreCollectionRest("manual_closures"),
+    fetchFirestoreCollectionRest("meta").catch(() => [])
+  ]);
+
+  state.upcomingMap.clear();
+  for (const { id, data } of upDocs) state.upcomingMap.set(id, data);
+  recomputeMemberPhones();
+
+  state.manualMap.clear();
+  for (const { id, data } of manDocs) state.manualMap.set(id, data);
+
+  const syncDoc = metaDocs.find((d) => d.id === "sync_status");
+  if (syncDoc) state.syncMeta = syncDoc.data;
+
+  state.isLoading = false;
+  state.loadError = null;
+  renderAll();
+}
+
 async function initFirebaseMode() {
   el.modeBadge.textContent = "Firebase Live";
   el.modeBadge.className = "badge badge-live";
+  state.isLoading = true;
+  renderAll();
 
+  // 1) Muat data seketika via HTTPS REST API (tahan blokir WebChannel di HP/WiFi)
+  try {
+    await loadDataViaFirestoreRest();
+  } catch (err) {
+    console.error("REST load error:", err);
+    state.loadError = err.message || "Gagal memuat jadwal dari Firestore.";
+    state.isLoading = false;
+    renderAll();
+    showToast("Gagal memuat jadwal: " + state.loadError);
+  }
+
+  // 2) Sambungkan Firebase SDK untuk Auth Admin, Transaksi Anti-Bentrok, & Real-time Listener
   try {
     const [appMod, fsMod, authMod] = await Promise.all([
       import("https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js"),
@@ -218,7 +296,9 @@ async function initFirebaseMode() {
     ]);
 
     const app = appMod.initializeApp(firebaseConfig);
-    state.db = fsMod.getFirestore(app);
+    state.db = fsMod.initializeFirestore
+      ? fsMod.initializeFirestore(app, { experimentalForceLongPolling: true })
+      : fsMod.getFirestore(app);
     state.auth = authMod.getAuth(app);
     state.fbModules = { fs: fsMod, auth: authMod };
 
@@ -228,26 +308,44 @@ async function initFirebaseMode() {
       renderAll();
     });
 
-    fsMod.onSnapshot(fsMod.collection(state.db, "upcoming_bookings"), (snap) => {
-      state.upcomingMap.clear();
-      snap.forEach((docSnap) => state.upcomingMap.set(docSnap.id, docSnap.data()));
-      recomputeMemberPhones();
-      renderAll();
-    });
+    fsMod.onSnapshot(
+      fsMod.collection(state.db, "upcoming_bookings"),
+      (snap) => {
+        if (snap.empty && state.upcomingMap.size > 0 && snap.metadata?.fromCache) return;
+        state.upcomingMap.clear();
+        snap.forEach((docSnap) => state.upcomingMap.set(docSnap.id, docSnap.data()));
+        recomputeMemberPhones();
+        state.isLoading = false;
+        state.loadError = null;
+        renderAll();
+      },
+      (err) => console.warn("onSnapshot upcoming_bookings:", err)
+    );
 
-    fsMod.onSnapshot(fsMod.collection(state.db, "manual_closures"), (snap) => {
-      state.manualMap.clear();
-      snap.forEach((docSnap) => state.manualMap.set(docSnap.id, docSnap.data()));
-      renderAll();
-    });
+    fsMod.onSnapshot(
+      fsMod.collection(state.db, "manual_closures"),
+      (snap) => {
+        if (snap.empty && state.manualMap.size > 0 && snap.metadata?.fromCache) return;
+        state.manualMap.clear();
+        snap.forEach((docSnap) => state.manualMap.set(docSnap.id, docSnap.data()));
+        state.isLoading = false;
+        renderAll();
+      },
+      (err) => console.warn("onSnapshot manual_closures:", err)
+    );
 
-    fsMod.onSnapshot(fsMod.doc(state.db, "meta", "sync_status"), (docSnap) => {
-      state.syncMeta = docSnap.exists() ? docSnap.data() : null;
-      renderHeaderAndVisibility();
-    });
+    fsMod.onSnapshot(
+      fsMod.doc(state.db, "meta", "sync_status"),
+      (docSnap) => {
+        if (docSnap.exists()) {
+          state.syncMeta = docSnap.data();
+          renderHeaderAndVisibility();
+        }
+      },
+      (err) => console.warn("onSnapshot meta:", err)
+    );
   } catch (err) {
-    console.error("Firebase init error:", err);
-    showToast("Gagal konek Firebase: " + err.message);
+    console.error("Firebase SDK init error:", err);
   }
 }
 
@@ -282,6 +380,7 @@ async function initPreviewMode() {
     }
   } catch {}
 
+  state.isLoading = false;
   renderAll();
 }
 
@@ -453,6 +552,18 @@ function renderSlotsForSelectedDay() {
   const isAdmin = Boolean(state.adminUser);
   el.selectedDayTitle.textContent = formatDateLong(state.selectedDate);
   el.slotsList.className = isAdmin ? "slots-grid-admin" : "slots-grid-public";
+
+  if (state.isLoading) {
+    el.selectedDaySummary.textContent = "Memuat jadwal terbaru...";
+    el.slotsList.innerHTML = `<div class="loading-box">⏳ Memuat jadwal terbaru dari database...</div>`;
+    return;
+  }
+
+  if (state.loadError && state.upcomingMap.size === 0 && state.manualMap.size === 0) {
+    el.selectedDaySummary.textContent = "Gagal memuat jadwal";
+    el.slotsList.innerHTML = `<div class="loading-box">⚠️ ${escapeHtml(state.loadError)}<br/><br/>Coba muat ulang halaman.</div>`;
+    return;
+  }
 
   let availCount = 0;
   let busyCount = 0;
@@ -794,6 +905,9 @@ async function handleSubmitClosure(ev) {
     }
 
     closeClosureModal();
+    if (state.useFirebase) {
+      loadDataViaFirestoreRest().catch(() => {});
+    }
     showToast(
       state.modalMode === "create"
         ? `Berhasil menutup ${targets.length} slot (${publicLabel}) atas nama ${nama}.`
@@ -822,6 +936,9 @@ async function handleDeleteClosure() {
       renderAll();
     }
     closeClosureModal();
+    if (state.useFirebase) {
+      loadDataViaFirestoreRest().catch(() => {});
+    }
     showToast(`Slot ${state.modalDate} ${formatHourRange(state.modalHour)} dibuka kembali.`);
   } catch (err) {
     showToast("Gagal menghapus: " + err.message);
@@ -856,6 +973,11 @@ async function handleAuthSubmit(ev) {
   el.authError.classList.add("hidden");
 
   if (state.useFirebase) {
+    if (!state.fbModules?.auth || !state.auth) {
+      el.authError.textContent = "Firebase Auth masih memuat, silakan coba 2 detik lagi.";
+      el.authError.classList.remove("hidden");
+      return;
+    }
     try {
       const { signInWithEmailAndPassword } = state.fbModules.auth;
       await signInWithEmailAndPassword(state.auth, el.authEmail.value.trim(), el.authPassword.value);
@@ -885,23 +1007,30 @@ async function handleAdminAuthClick() {
     openAuthModal();
     return;
   }
+
+  // Langsung kembalikan UI ke tampilan pelanggan seketika
+  state.adminUser = null;
+  state.customerSelectedHours.clear();
+  renderAll();
+
   try {
     if (state.useFirebase && state.auth) {
-      if (state.fbModules?.auth?.signOut) {
-        await state.fbModules.auth.signOut(state.auth);
-      } else if (typeof state.auth.signOut === "function") {
-        await state.auth.signOut();
-      }
+      const signOutPromise = state.fbModules?.auth?.signOut
+        ? state.fbModules.auth.signOut(state.auth)
+        : typeof state.auth.signOut === "function"
+          ? state.auth.signOut()
+          : Promise.resolve();
+      await Promise.race([
+        signOutPromise,
+        new Promise((resolve) => setTimeout(resolve, 3500))
+      ]);
     } else {
       localStorage.removeItem(DEMO_ADMIN_KEY);
     }
-    state.adminUser = null;
-    state.customerSelectedHours.clear();
-    renderAll();
-    showToast("Keluar dari Mode Admin (kembali ke tampilan pelanggan).");
+    showToast("Berhasil keluar dari Mode Admin.");
   } catch (err) {
     console.error("Logout error:", err);
-    showToast("Gagal logout: " + (err.message || err));
+    showToast("Keluar dari Mode Admin.");
   }
 }
 
@@ -1038,6 +1167,9 @@ function bindUIEvents() {
   });
 
   el.btnAdminAuth.addEventListener("click", handleAdminAuthClick);
+  if (el.btnAdminLogoutAlt) {
+    el.btnAdminLogoutAlt.addEventListener("click", handleAdminAuthClick);
+  }
   el.authForm.addEventListener("submit", handleAuthSubmit);
   el.btnCloseAuthModal.addEventListener("click", closeAuthModal);
   el.btnCancelAuth.addEventListener("click", closeAuthModal);
