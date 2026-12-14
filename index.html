@@ -134,7 +134,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261214i" />
+  <link rel="stylesheet" href="./styles.css?v=20261214j" />
 </head>
 <body>
   <!-- ========================================================================
@@ -713,7 +713,7 @@
     </div>
   </nav>
 
-  <!-- Sticky Bottom Bar Booking Pelanggan -->
+  <!-- Sticky Bottom Bar Booking Pelanggan (2 Tombol: Booking DP 50% & Booking via WA) -->
   <div id="bookingBar" class="booking-bar hidden">
     <div class="booking-bar-inner">
       <div class="booking-bar-info">
@@ -722,6 +722,9 @@
       </div>
       <div class="booking-bar-actions">
         <button id="btnClearSelection" class="btn btn-outline-light" type="button" title="Batalkan pilihan">Reset</button>
+        <button id="btnBookingOnline" class="btn btn-pay-dp" type="button">
+          💳 Booking (DP 50%)
+        </button>
         <button id="btnBookingWa" class="btn btn-wa" type="button">
           💬 Booking via WA
         </button>
@@ -743,6 +746,84 @@
       <img id="lightboxImg" src="" alt="" />
       <figcaption id="lightboxCaption"></figcaption>
     </figure>
+  </div>
+
+  <!-- Modal Booking & Pembayaran DP 50% (Midtrans Sandbox / QRIS) -->
+  <div id="paymentModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="paymentModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="paymentModalTitle">Booking &amp; Bayar DP 50%</h3>
+        <button class="btn-icon" id="btnClosePaymentModal" type="button" aria-label="Tutup">✕</button>
+      </div>
+
+      <!-- STEP 1: Form Simpel (Nama & No HP saja) -->
+      <form id="paymentStepForm" class="modal-body">
+        <div class="pay-summary-box" id="paySummaryBox"></div>
+
+        <div class="form-row">
+          <label for="payNama" class="field-label">Nama / Nama Tim *</label>
+          <input id="payNama" type="text" required placeholder="Contoh: Budi / Tim Singaraja FC" autocomplete="name" />
+        </div>
+
+        <div class="form-row">
+          <label for="payHp" class="field-label">Nomor HP / WhatsApp *</label>
+          <input id="payHp" type="tel" required placeholder="Contoh: 081234567890" autocomplete="tel" />
+        </div>
+
+        <div id="payFormError" class="alert alert-danger hidden"></div>
+
+        <div class="modal-footer">
+          <button id="btnCancelPayment" class="btn btn-outline" type="button">Batal</button>
+          <button id="btnCreatePayment" class="btn btn-pay-dp" type="submit">Lanjut Bayar DP 50% (QRIS) ↗</button>
+        </div>
+      </form>
+
+      <!-- STEP 2: Layar QRIS Dinamis & Countdown -->
+      <div id="paymentStepQris" class="modal-body hidden">
+        <div class="qris-header-row">
+          <span id="payModeBadge" class="qris-sandbox-badge">🧪 SANDBOX / UJI COBA</span>
+          <span id="payCountdown" class="qris-timer">⏳ 15:00</span>
+        </div>
+
+        <div class="qris-amount-card">
+          <div class="qris-order-id" id="payOrderId">Order: -</div>
+          <div class="qris-nominal" id="payDpNominal">Rp 0</div>
+          <div class="qris-sub" id="payOrderDetail">Scan QRIS menggunakan GoPay, DANA, OVO, atau m-Banking</div>
+        </div>
+
+        <div class="qris-box">
+          <img id="payQrImage" class="qris-img" src="" alt="QRIS Pembayaran DP 50% Singaraja Soccerfield" />
+        </div>
+
+        <div id="paySandboxTools" class="sandbox-box hidden">
+          <p id="paySandboxNote"></p>
+          <div class="sandbox-actions">
+            <button id="btnCopyQrUrl" class="btn btn-sm btn-outline hidden" type="button">📋 Salin Link QR</button>
+            <a id="btnOpenMidtransSim" class="btn btn-sm btn-outline hidden" href="https://simulator.sandbox.midtrans.com/qris/index" target="_blank" rel="noopener">🌐 Buka Simulator Midtrans ↗</a>
+            <button id="btnSimulatePaid" class="btn btn-sm btn-primary hidden" type="button">✅ Simulasikan Bayar Berhasil (Sandbox)</button>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button id="btnBackPayForm" class="btn btn-outline" type="button">Tutup</button>
+          <button id="btnCheckPayStatus" class="btn btn-primary" type="button">🔄 Cek Status Pembayaran</button>
+        </div>
+      </div>
+
+      <!-- STEP 3: Pembayaran DP 50% Berhasil -->
+      <div id="paymentStepSuccess" class="modal-body hidden">
+        <div class="pay-success-box">
+          <div class="pay-success-icon">✓</div>
+          <h4>Pembayaran DP 50% Berhasil!</h4>
+          <p id="paySuccessDesc">Jadwal Anda sudah otomatis terkunci di kalender Singaraja Soccerfield.</p>
+          <div id="payReceiptDetails" class="pay-receipt"></div>
+        </div>
+        <div class="modal-footer">
+          <button id="btnDonePayment" class="btn btn-outline" type="button">Selesai</button>
+          <a id="btnSendReceiptWa" class="btn btn-wa" href="#" target="_blank" rel="noopener">💬 Kirim Bukti ke WA Admin</a>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Modal Tutup / Edit Jadwal (KHUSUS ADMIN) -->
@@ -856,6 +937,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261214i"></script>
+  <script type="module" src="./app.js?v=20261214j"></script>
 </body>
 </html>

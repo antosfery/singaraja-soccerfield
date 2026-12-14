@@ -7,16 +7,12 @@ service cloud.firestore {
     }
 
     // Data Booking Upcoming hasil sinkronisasi otomatis GoSport OpenAPI v2.
-    // Hanya boleh ditulis oleh server sync (Firebase Admin SDK), dibaca oleh web app.
     match /upcoming_bookings/{slotId} {
       allow read: if true;
       allow write: if false;
     }
 
-    // Jadwal Tutup Manual oleh Admin.
-    // Publik/web app boleh membaca status ketersediaan (atau ganti `if isAdmin()` jika khusus admin saja).
-    // Membuat/mengubah/menghapus tutup HANYA boleh dilakukan Admin yang login,
-    // dan dilarang keras jika slotId sudah ada di upcoming_bookings!
+    // Jadwal Tutup Manual oleh Admin & Booking DP 50% terverifikasi webhook Midtrans.
     match /manual_closures/{slotId} {
       allow read: if true;
       allow create: if isAdmin()
@@ -26,7 +22,20 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Metadata sinkronisasi terakhir
+    // Penguncian sementara (15 menit) saat pelanggan sedang scan QRIS Midtrans.
+    // Hanya ditulis oleh backend Vercel (Firebase Admin SDK).
+    match /payment_holds/{slotId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Catatan transaksi pembayaran Midtrans (hanya Admin / backend yang boleh baca).
+    match /payment_orders/{orderId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Metadata sinkronisasi & bundle upcoming ringkas
     match /meta/{docId} {
       allow read: if true;
       allow write: if false;

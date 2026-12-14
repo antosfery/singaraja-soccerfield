@@ -27,6 +27,14 @@ export const APP_CONFIG = {
   communityWaUrl: "https://chat.whatsapp.com/CiBOcKkIlF7IeExHaTKpie?s=sw&p=a&iam=2",
   mapsDirectionsUrl: "https://www.google.com/maps/search/?api=1&query=Singaraja+Soccerfield+Buleleng+Bali",
   addressText: "Singaraja, Kabupaten Buleleng, Bali",
+  // Isi URL deployment Vercel Anda setelah deploy (misal "https://singaraja-soccerfield.vercel.app").
+  // Kosongkan "" untuk menjalankan Mode Simulasi Sandbox langsung di browser.
+  paymentApiBaseUrl: "",
+  pricing: {
+    morningRate: 700000, // 07:00 - 15:00 (Reguler)
+    eveningRate: 850000, // 16:00 - 24:00 (Reguler)
+    dpPercent: 50
+  },
   openHour: 7,   // Jam buka tampilan kalender (07:00)
   closeHour: 23, // Slot terakhir yang ditampilkan (23:00 -> 23:00 - 00:00)
   timezoneLabel: "WITA (UTC+8)",

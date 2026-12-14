@@ -1,4 +1,4 @@
-import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261214i";
+import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261214j";
 
 const HARI_ID = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 const HARI_SHORT = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
@@ -34,7 +34,11 @@ const state = {
   // State modal admin
   modalMode: "create",
   modalDate: null,
-  modalHour: null
+  modalHour: null,
+  // State modal pembayaran DP 50% (Midtrans Sandbox / Live)
+  activePaymentOrder: null,
+  payCountdownTimer: null,
+  payPollTimer: null
 };
 
 const el = {
@@ -89,7 +93,36 @@ const el = {
   bookingBarTitle: document.getElementById("bookingBarTitle"),
   bookingBarDetail: document.getElementById("bookingBarDetail"),
   btnClearSelection: document.getElementById("btnClearSelection"),
+  btnBookingOnline: document.getElementById("btnBookingOnline"),
   btnBookingWa: document.getElementById("btnBookingWa"),
+  paymentModal: document.getElementById("paymentModal"),
+  btnClosePaymentModal: document.getElementById("btnClosePaymentModal"),
+  paymentStepForm: document.getElementById("paymentStepForm"),
+  paySummaryBox: document.getElementById("paySummaryBox"),
+  payNama: document.getElementById("payNama"),
+  payHp: document.getElementById("payHp"),
+  payFormError: document.getElementById("payFormError"),
+  btnCancelPayment: document.getElementById("btnCancelPayment"),
+  btnCreatePayment: document.getElementById("btnCreatePayment"),
+  paymentStepQris: document.getElementById("paymentStepQris"),
+  payModeBadge: document.getElementById("payModeBadge"),
+  payCountdown: document.getElementById("payCountdown"),
+  payOrderId: document.getElementById("payOrderId"),
+  payDpNominal: document.getElementById("payDpNominal"),
+  payOrderDetail: document.getElementById("payOrderDetail"),
+  payQrImage: document.getElementById("payQrImage"),
+  paySandboxTools: document.getElementById("paySandboxTools"),
+  paySandboxNote: document.getElementById("paySandboxNote"),
+  btnCopyQrUrl: document.getElementById("btnCopyQrUrl"),
+  btnOpenMidtransSim: document.getElementById("btnOpenMidtransSim"),
+  btnSimulatePaid: document.getElementById("btnSimulatePaid"),
+  btnBackPayForm: document.getElementById("btnBackPayForm"),
+  btnCheckPayStatus: document.getElementById("btnCheckPayStatus"),
+  paymentStepSuccess: document.getElementById("paymentStepSuccess"),
+  paySuccessDesc: document.getElementById("paySuccessDesc"),
+  payReceiptDetails: document.getElementById("payReceiptDetails"),
+  btnDonePayment: document.getElementById("btnDonePayment"),
+  btnSendReceiptWa: document.getElementById("btnSendReceiptWa"),
   fabWa: document.getElementById("fabWa"),
   closureModal: document.getElementById("closureModal"),
   closureModalTitle: document.getElementById("closureModalTitle"),
@@ -769,6 +802,18 @@ function renderSlotsForSelectedDay() {
     : `<p class="muted">Tidak ada slot untuk filter ini.</p>`;
 }
 
+function getHourlyRegulerRate(hourInt) {
+  const p = APP_CONFIG.pricing || { morningRate: 700000, eveningRate: 850000 };
+  return hourInt < 16 ? p.morningRate : p.eveningRate;
+}
+
+function calcSelectedPricing(hoursArr) {
+  const total = hoursArr.reduce((sum, h) => sum + getHourlyRegulerRate(h), 0);
+  const dpPct = (APP_CONFIG.pricing && APP_CONFIG.pricing.dpPercent) || 50;
+  const dp = Math.round((total * dpPct) / 100);
+  return { total, dp, remaining: total - dp, dpPct };
+}
+
 function renderCustomerBookingBar() {
   const isAdmin = Boolean(state.adminUser);
   if (isAdmin || state.activeView !== "schedule" || state.customerSelectedHours.size === 0) {
@@ -779,8 +824,9 @@ function renderCustomerBookingBar() {
 
   const sortedHours = [...state.customerSelectedHours].sort((a, b) => a - b);
   const rangesText = sortedHours.map(formatHourRange).join(", ");
-  el.bookingBarTitle.textContent = `${sortedHours.length} Jam Dipilih (${formatDateLong(state.selectedDate)})`;
-  el.bookingBarDetail.textContent = `Jam: ${rangesText}`;
+  const { total, dp } = calcSelectedPricing(sortedHours);
+  el.bookingBarTitle.textContent = `${sortedHours.length} Jam • DP 50%: ${formatRp(dp)}`;
+  el.bookingBarDetail.textContent = `${formatDateLong(state.selectedDate)} (${rangesText}) • Total ${formatRp(total)}`;
   el.bookingBar.classList.remove("hidden");
   document.body.classList.add("has-booking-bar");
 }
@@ -810,6 +856,276 @@ function handleCustomerBookingWa() {
 
   const waUrl = buildWaUrl(APP_CONFIG.bookingWaNumber, msg);
   window.open(waUrl, "_blank", "noopener");
+}
+
+// ============================================================================
+// BOOKING ONLINE & PEMBAYARAN DP 50% (MIDTRANS SANDBOX / PRODUCTION)
+// ============================================================================
+
+function clearPaymentTimers() {
+  if (state.payCountdownTimer) {
+    clearInterval(state.payCountdownTimer);
+    state.payCountdownTimer = null;
+  }
+  if (state.payPollTimer) {
+    clearInterval(state.payPollTimer);
+    state.payPollTimer = null;
+  }
+}
+
+function showPaymentStep(stepName) {
+  el.paymentStepForm.classList.toggle("hidden", stepName !== "form");
+  el.paymentStepQris.classList.toggle("hidden", stepName !== "qris");
+  el.paymentStepSuccess.classList.toggle("hidden", stepName !== "success");
+}
+
+function openPaymentModal() {
+  const sortedHours = [...state.customerSelectedHours].sort((a, b) => a - b);
+  if (!sortedHours.length) {
+    showToast("Pilih minimal 1 slot hijau terlebih dahulu.");
+    return;
+  }
+
+  for (const h of sortedHours) {
+    const sid = makeSlotId(state.selectedDate, h);
+    if (state.upcomingMap.has(sid) || state.manualMap.has(sid)) {
+      state.customerSelectedHours.delete(h);
+      renderAll();
+      showToast(`Jam ${formatHourRange(h)} baru saja terisi. Silakan pilih jam lain.`);
+      return;
+    }
+  }
+
+  const { total, dp, remaining } = calcSelectedPricing(sortedHours);
+  const jamList = sortedHours.map(formatHourRange).join(", ");
+  el.paySummaryBox.innerHTML = `
+    <div class="pay-summary-row"><span>Tanggal</span><strong>${formatDateLong(state.selectedDate)}</strong></div>
+    <div class="pay-summary-row"><span>Jam (${sortedHours.length} slot)</span><strong>${jamList}</strong></div>
+    <div class="pay-summary-row"><span>Total Sewa</span><strong>${formatRp(total)}</strong></div>
+    <div class="pay-summary-row"><span>Sisa Pelunasan di Lokasi</span><span>${formatRp(remaining)}</span></div>
+    <div class="pay-summary-row pay-summary-dp"><span>DP 50% Bayar Sekarang</span><span>${formatRp(dp)}</span></div>
+  `;
+
+  el.payFormError.classList.add("hidden");
+  clearPaymentTimers();
+  showPaymentStep("form");
+  el.paymentModal.classList.remove("hidden");
+  el.payNama.focus();
+}
+
+function closePaymentModal() {
+  clearPaymentTimers();
+  el.paymentModal.classList.add("hidden");
+}
+
+function startPaymentCountdown(expiresAtMs) {
+  clearInterval(state.payCountdownTimer);
+  const updateTimer = () => {
+    const leftSec = Math.max(0, Math.floor((expiresAtMs - Date.now()) / 1000));
+    const mm = pad2(Math.floor(leftSec / 60));
+    const ss = pad2(leftSec % 60);
+    el.payCountdown.textContent = leftSec > 0 ? `⏳ ${mm}:${ss}` : "⏰ Kedaluwarsa";
+    if (leftSec <= 0) clearInterval(state.payCountdownTimer);
+  };
+  updateTimer();
+  state.payCountdownTimer = setInterval(updateTimer, 1000);
+}
+
+function showPaymentSuccessView(order) {
+  clearPaymentTimers();
+  const jamList = (order.hours || []).map(formatHourRange).join(", ");
+  el.payReceiptDetails.innerHTML = `
+    <div><strong>Order ID:</strong> ${escapeHtml(order.order_id)}</div>
+    <div><strong>Nama:</strong> ${escapeHtml(order.nama)}</div>
+    <div><strong>No HP:</strong> ${escapeHtml(order.no_hp)}</div>
+    <div><strong>Tanggal:</strong> ${formatDateLong(order.date)}</div>
+    <div><strong>Jam:</strong> ${jamList}</div>
+    <div><strong>DP 50% Lunas:</strong> ${formatRp(order.dp_amount)}</div>
+    <div><strong>Sisa di Lokasi:</strong> ${formatRp(order.remaining_amount)}</div>
+  `;
+
+  const waMsg =
+    `Halo Admin ${APP_CONFIG.arenaName}, saya sudah bayar DP 50% online:\n` +
+    `- Order ID: ${order.order_id}\n` +
+    `- Nama: ${order.nama}\n` +
+    `- No HP: ${order.no_hp}\n` +
+    `- Tanggal: ${formatDateLong(order.date)}\n` +
+    `- Jam: ${jamList}\n` +
+    `- DP 50%: ${formatRp(order.dp_amount)} (Sisa ${formatRp(order.remaining_amount)})\n` +
+    `Terima kasih!`;
+  el.btnSendReceiptWa.href = buildWaUrl(APP_CONFIG.bookingWaNumber, waMsg);
+
+  state.customerSelectedHours.clear();
+  renderAll();
+  showPaymentStep("success");
+}
+
+async function handleCreatePayment(ev) {
+  ev.preventDefault();
+  el.payFormError.classList.add("hidden");
+
+  const nama = el.payNama.value.trim();
+  const noHp = el.payHp.value.trim();
+  const sortedHours = [...state.customerSelectedHours].sort((a, b) => a - b);
+
+  if (nama.length < 2) {
+    el.payFormError.textContent = "Nama / Nama Tim wajib diisi.";
+    el.payFormError.classList.remove("hidden");
+    return;
+  }
+  if (noHp.replace(/\D/g, "").length < 8) {
+    el.payFormError.textContent = "Nomor HP / WhatsApp tidak valid.";
+    el.payFormError.classList.remove("hidden");
+    return;
+  }
+
+  const { total, dp, remaining } = calcSelectedPricing(sortedHours);
+  const apiBase = String(APP_CONFIG.paymentApiBaseUrl || "").replace(/\/+$/, "");
+
+  el.btnCreatePayment.disabled = true;
+  el.btnCreatePayment.textContent = "Membuat QRIS...";
+
+  try {
+    let order;
+    if (apiBase) {
+      // Koneksi LIVE ke Backend Vercel -> Midtrans Core API (Sandbox / Production)
+      const resp = await fetch(`${apiBase}/api/create-booking`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          date: state.selectedDate,
+          hours: sortedHours,
+          nama,
+          no_hp: noHp
+        })
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || "Gagal membuat transaksi pembayaran.");
+
+      order = {
+        ...data,
+        nama,
+        no_hp: noHp,
+        isDemoLocal: false
+      };
+    } else {
+      // Mode Simulasi Sandbox Langsung di Browser (sebelum URL Vercel disetel di firebase-config.js)
+      const rand = Math.floor(1000 + Math.random() * 9000);
+      const orderId = `SANDBOX-${state.selectedDate.replace(/-/g, "")}-${pad2(sortedHours[0])}00-${rand}`;
+      const expiresAtMs = Date.now() + 15 * 60 * 1000;
+      const qrData = `SINGARAJA-SOCCERFIELD|SANDBOX|${orderId}|DP50:${dp}|${nama}`;
+      order = {
+        order_id: orderId,
+        status: "pending",
+        date: state.selectedDate,
+        hours: sortedHours,
+        nama,
+        no_hp: noHp,
+        total_amount: total,
+        dp_amount: dp,
+        remaining_amount: remaining,
+        qr_url: `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(qrData)}`,
+        expires_at_ms: expiresAtMs,
+        is_sandbox: true,
+        isDemoLocal: true
+      };
+    }
+
+    state.activePaymentOrder = order;
+    el.payOrderId.textContent = `Order: ${order.order_id}`;
+    el.payDpNominal.textContent = formatRp(order.dp_amount);
+    el.payOrderDetail.textContent = `${formatDateLong(order.date)} • ${order.hours.map(formatHourRange).join(", ")}`;
+    el.payQrImage.src = order.qr_url || "";
+
+    el.payModeBadge.textContent = order.is_sandbox ? "🧪 SANDBOX / UJI COBA" : "🔒 QRIS LIVE (MIDTRANS)";
+    el.payModeBadge.className = order.is_sandbox ? "qris-sandbox-badge" : "qris-sandbox-badge qris-live-badge";
+
+    if (order.is_sandbox) {
+      el.paySandboxTools.classList.remove("hidden");
+      if (order.isDemoLocal) {
+        el.paySandboxNote.textContent =
+          "Mode Simulasi Sandbox aktif (backend Vercel belum disambungkan). Klik tombol di bawah untuk menguji alur pembayaran sukses & penguncian slot:";
+        el.btnSimulatePaid.classList.remove("hidden");
+        el.btnCopyQrUrl.classList.add("hidden");
+        el.btnOpenMidtransSim.classList.add("hidden");
+      } else {
+        el.paySandboxNote.textContent =
+          "Mode Midtrans Sandbox aktif. Salin Link QR lalu tempel di Simulator Midtrans QRIS untuk menguji pembayaran otomatis via webhook:";
+        el.btnSimulatePaid.classList.add("hidden");
+        el.btnCopyQrUrl.classList.remove("hidden");
+        el.btnOpenMidtransSim.classList.remove("hidden");
+      }
+    } else {
+      el.paySandboxTools.classList.add("hidden");
+    }
+
+    startPaymentCountdown(order.expires_at_ms);
+    showPaymentStep("qris");
+
+    // Polling status otomatis setiap 5 detik jika terhubung ke backend Vercel
+    if (!order.isDemoLocal) {
+      state.payPollTimer = setInterval(() => checkPaymentStatus(true), 5000);
+    }
+  } catch (err) {
+    el.payFormError.textContent = err.message || "Gagal membuat pembayaran.";
+    el.payFormError.classList.remove("hidden");
+  } finally {
+    el.btnCreatePayment.disabled = false;
+    el.btnCreatePayment.textContent = "Lanjut Bayar DP 50% (QRIS) ↗";
+  }
+}
+
+async function checkPaymentStatus(silent = false) {
+  const order = state.activePaymentOrder;
+  if (!order) return;
+
+  if (order.isDemoLocal) {
+    if (!silent) showToast("Mode Simulasi Sandbox: gunakan tombol 'Simulasikan Bayar Berhasil' untuk mengetes.");
+    return;
+  }
+
+  const apiBase = String(APP_CONFIG.paymentApiBaseUrl || "").replace(/\/+$/, "");
+  try {
+    const resp = await fetch(`${apiBase}/api/payment-status?order_id=${encodeURIComponent(order.order_id)}`, {
+      cache: "no-store"
+    });
+    const data = await resp.json();
+    if (data.status === "paid") {
+      showPaymentSuccessView(order);
+    } else if (["expire", "cancel", "deny", "failure"].includes(data.status)) {
+      clearPaymentTimers();
+      showToast(`Pembayaran ${data.status}. Slot dibuka kembali.`);
+      closePaymentModal();
+    } else if (!silent) {
+      showToast("Status masih menunggu pembayaran (Pending).");
+    }
+  } catch (err) {
+    if (!silent) showToast("Gagal cek status: " + (err.message || err));
+  }
+}
+
+function handleSimulateSandboxPaid() {
+  const order = state.activePaymentOrder;
+  if (!order || !order.isDemoLocal) return;
+
+  // Kunci slot di tampilan lokal (simulasi sandbox)
+  const nowIso = new Date().toISOString();
+  for (const h of order.hours) {
+    const sid = makeSlotId(order.date, h);
+    state.manualMap.set(sid, {
+      slot_id: sid,
+      date: order.date,
+      time: `${pad2(h)}:00`,
+      public_label: "Booked",
+      nama_booking: order.nama,
+      no_wa: order.no_hp,
+      keterangan: `Simulasi DP 50% (${formatRp(order.dp_amount)}) | Order ${order.order_id}`,
+      gosport_status: "pending_gosport",
+      updated_at: nowIso
+    });
+  }
+  showPaymentSuccessView(order);
+  showToast("Simulasi Sandbox berhasil! Slot terkunci merah di kalender.");
 }
 
 // ============================================================================
@@ -1234,6 +1550,26 @@ function bindUIEvents() {
   });
 
   el.btnBookingWa.addEventListener("click", handleCustomerBookingWa);
+  if (el.btnBookingOnline) el.btnBookingOnline.addEventListener("click", openPaymentModal);
+  if (el.btnClosePaymentModal) el.btnClosePaymentModal.addEventListener("click", closePaymentModal);
+  if (el.btnCancelPayment) el.btnCancelPayment.addEventListener("click", closePaymentModal);
+  if (el.btnBackPayForm) el.btnBackPayForm.addEventListener("click", closePaymentModal);
+  if (el.btnDonePayment) el.btnDonePayment.addEventListener("click", closePaymentModal);
+  if (el.paymentStepForm) el.paymentStepForm.addEventListener("submit", handleCreatePayment);
+  if (el.btnCheckPayStatus) el.btnCheckPayStatus.addEventListener("click", () => checkPaymentStatus(false));
+  if (el.btnSimulatePaid) el.btnSimulatePaid.addEventListener("click", handleSimulateSandboxPaid);
+  if (el.btnCopyQrUrl) {
+    el.btnCopyQrUrl.addEventListener("click", async () => {
+      const url = state.activePaymentOrder?.qr_url;
+      if (!url) return;
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast("Link QR disalin! Tempel di Simulator Midtrans QRIS.");
+      } catch {
+        prompt("Salin Link QR berikut:", url);
+      }
+    });
+  }
 
   el.inputDuration.addEventListener("change", checkModalConflicts);
   el.closureForm.addEventListener("submit", handleSubmitClosure);

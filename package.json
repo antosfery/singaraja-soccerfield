@@ -1,0 +1,9 @@
+{
+  "name": "singaraja-soccerfield-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Singaraja Soccerfield booking calendar & Midtrans DP 50% serverless backend",
+  "dependencies": {
+    "firebase-admin": "^12.7.0"
+  }
+}
