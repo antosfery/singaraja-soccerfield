@@ -284,6 +284,27 @@ class GosportCmsSession:
         except Exception:
             return False
 
+    def _is_login_screen(self) -> bool:
+        try:
+            if "login" in (self.page.url or "").lower():
+                return True
+            if self.page.locator('input[type="password"]').count() > 0:
+                return True
+            return False
+        except Exception:
+            return True
+
+    def _is_logged_in_dashboard(self) -> bool:
+        try:
+            if self._is_login_screen():
+                return False
+            has_nav = (
+                self.page.locator(".ant-layout-sider, .ant-menu, .ant-table-row").count() > 0
+            )
+            return has_nav and "/gosport/dashboard" in (self.page.url or "")
+        except Exception:
+            return False
+
     def ensure_on_tutup_page(self, wait_for_login: bool = False, force_reload: bool = False):
         if force_reload or "/arena_OW/show/tutup/66" not in (self.page.url or ""):
             self.page.goto(GOSPORT_TUTUP_URL, wait_until="domcontentloaded", timeout=30000)
@@ -295,14 +316,18 @@ class GosportCmsSession:
                 raise RuntimeError("Sesi login GoSport CMS berakhir. Silakan login ulang di jendela browser worker.")
             log("================================================================")
             log("BELUM LOGIN GOSPORT CMS!")
-            log("Silakan login GoSport CMS di jendela Edge/Chrome yang terbuka.")
+            log("Silakan login GoSport CMS di jendela Microsoft Edge yang terbuka.")
             log("Cukup 1 kali saja — sesi login akan tersimpan permanen.")
             log("================================================================")
             while True:
                 time.sleep(2)
-                if "/gosport/dashboard" in (self.page.url or "") and "login" not in (self.page.url or "").lower():
-                    if "/arena_OW/show/tutup/66" not in self.page.url:
+                if self._is_logged_in_dashboard():
+                    if "/arena_OW/show/tutup/66" not in (self.page.url or ""):
                         self.page.goto(GOSPORT_TUTUP_URL, wait_until="domcontentloaded", timeout=30000)
+                        try:
+                            self.page.locator(".ant-table-row").first.wait_for(state="visible", timeout=12000)
+                        except Exception:
+                            continue
                     if self._is_tutup_table_visible():
                         log("Login GoSport CMS berhasil! Sesi tersimpan & halaman Arena Tutup siap.")
                         break
