@@ -152,6 +152,7 @@ module.exports = {
   getMidtransBaseUrl,
   getMidtransAuthHeader,
   verifyMidtransSignature,
+  getHourlyRate,
   calculateBookingPricing,
   setCors,
   pad2,
