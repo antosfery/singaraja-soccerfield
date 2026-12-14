@@ -1,4 +1,4 @@
-import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261214h";
+import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261214i";
 
 const HARI_ID = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 const HARI_SHORT = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
@@ -18,6 +18,7 @@ const state = {
   auth: null,
   fbModules: null,
   adminUser: null,
+  activeView: "home", // "home" | "schedule" (jadwal baru muncul setelah klik "Cek Jadwal" atau Admin login)
   isLoading: true,
   loadError: null,
   upcomingMap: new Map(), // slot_id -> booking object
@@ -49,9 +50,15 @@ const el = {
   adminStatsSection: document.getElementById("adminStatsSection"),
   adminSidebar: document.getElementById("adminSidebar"),
   adminFilterBar: document.getElementById("adminFilterBar"),
-  heroSection: document.getElementById("heroSection"),
+  introSplash: document.getElementById("introSplash"),
+  homeView: document.getElementById("homeView"),
+  scheduleView: document.getElementById("scheduleView"),
+  scheduleBackBar: document.getElementById("scheduleBackBar"),
+  btnBackHome: document.getElementById("btnBackHome"),
+  btnBrandHome: document.getElementById("btnBrandHome"),
+  btnDockAdmin: document.getElementById("btnDockAdmin"),
+  dockAdminLabel: document.getElementById("dockAdminLabel"),
   publicTopNav: document.getElementById("publicTopNav"),
-  publicScheduleHead: document.getElementById("publicScheduleHead"),
   galleryGrid: document.getElementById("galleryGrid"),
   lightboxModal: document.getElementById("lightboxModal"),
   lightboxImg: document.getElementById("lightboxImg"),
@@ -202,13 +209,34 @@ function getManualPublicLabel(c) {
 // INISIALISASI DATA
 // ============================================================================
 
+function runIntroSplash() {
+  if (!el.introSplash) return;
+  setTimeout(() => {
+    el.introSplash.classList.add("is-done");
+  }, 1050);
+}
+
+function setActiveView(viewName, scrollToTop = true) {
+  state.activeView = viewName === "schedule" ? "schedule" : "home";
+  renderHeaderAndVisibility();
+  renderCustomerBookingBar();
+  if (state.activeView === "schedule") {
+    renderQuickDateStrip();
+    renderSlotsForSelectedDay();
+  }
+  if (scrollToTop) {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+}
+
 async function initApp() {
-  el.arenaTitle.textContent = APP_CONFIG.arenaName;
+  el.arenaTitle.textContent = APP_CONFIG.arenaName.toUpperCase();
   el.fabWa.href = buildWaUrl(
     APP_CONFIG.bookingWaNumber,
     `Halo Admin ${APP_CONFIG.arenaName}, saya mau tanya jadwal booking lapangan.`
   );
 
+  runIntroSplash();
   bindUIEvents();
 
   if (state.useFirebase) {
@@ -450,31 +478,37 @@ function renderAll() {
 
 function renderHeaderAndVisibility() {
   const isAdmin = Boolean(state.adminUser);
+  const showSchedule = isAdmin || state.activeView === "schedule";
 
   document.body.classList.toggle("is-admin", isAdmin);
+  if (el.homeView) el.homeView.classList.toggle("hidden", showSchedule);
+  if (el.scheduleView) el.scheduleView.classList.toggle("hidden", !showSchedule);
+  if (el.scheduleBackBar) el.scheduleBackBar.classList.toggle("hidden", isAdmin);
+
   el.adminStatsSection.classList.toggle("hidden", !isAdmin);
   el.adminSidebar.classList.toggle("hidden", !isAdmin);
   el.adminFilterBar.classList.toggle("hidden", !isAdmin);
   el.btnExportCsv.classList.toggle("hidden", !isAdmin);
   el.modeBadge.classList.toggle("hidden", !isAdmin);
   el.previewBanner.classList.toggle("hidden", !(isAdmin && !state.useFirebase));
-
-  if (el.heroSection) el.heroSection.classList.toggle("hidden", isAdmin);
   if (el.publicTopNav) el.publicTopNav.classList.toggle("hidden", isAdmin);
-  if (el.publicScheduleHead) el.publicScheduleHead.classList.toggle("hidden", isAdmin);
-  document.querySelectorAll(".public-only-section").forEach((sec) => {
-    sec.classList.toggle("hidden", isAdmin);
-  });
 
   el.mainLayout.classList.toggle("admin-layout", isAdmin);
   el.mainLayout.classList.toggle("public-layout", !isAdmin);
 
-  el.btnAdminAuth.textContent = isAdmin ? "🔓 Keluar Admin" : "🔐 Admin";
+  el.btnAdminAuth.textContent = isAdmin ? "🔓 Keluar Admin" : "Masuk";
   el.btnAdminAuth.classList.toggle("active", isAdmin);
+  if (el.dockAdminLabel) el.dockAdminLabel.textContent = isAdmin ? "Keluar" : "Admin";
+
+  // Sinkronkan status aktif navigasi atas & bottom dock
+  document.querySelectorAll("[data-nav]").forEach((btn) => {
+    const isCurrent = btn.dataset.nav === (showSchedule ? "schedule" : "home");
+    btn.classList.toggle("is-active", isCurrent);
+  });
 
   el.headerSub.textContent = isAdmin
     ? `Mode Admin (${state.adminUser.email})`
-    : `${APP_CONFIG.sportName} • Pilih slot hijau untuk booking via WA`;
+    : `${APP_CONFIG.sportName} • Singaraja, Bali`;
 
   if (state.syncMeta && state.syncMeta.last_sync_at) {
     const ts = state.syncMeta.last_sync_at.replace("T", " ").slice(0, 16);
@@ -737,7 +771,7 @@ function renderSlotsForSelectedDay() {
 
 function renderCustomerBookingBar() {
   const isAdmin = Boolean(state.adminUser);
-  if (isAdmin || state.customerSelectedHours.size === 0) {
+  if (isAdmin || state.activeView !== "schedule" || state.customerSelectedHours.size === 0) {
     el.bookingBar.classList.add("hidden");
     document.body.classList.remove("has-booking-bar");
     return;
@@ -1232,14 +1266,56 @@ function bindUIEvents() {
     alert("Buka file SETUP_FIREBASE_GITHUB.md di folder project untuk menghubungkan Firebase & upload ke GitHub Pages.");
   });
 
+  // Navigasi Beranda <-> Tampilan Jadwal (muncul setelah klik Cek Jadwal)
+  document.querySelectorAll("[data-open-schedule]").forEach((node) => {
+    node.addEventListener("click", (ev) => {
+      if (ev.target.closest("[data-zoom]")) return;
+      setActiveView("schedule");
+    });
+  });
+
+  document.querySelectorAll("[data-nav]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (state.adminUser) return;
+      setActiveView(btn.dataset.nav);
+    });
+  });
+
+  document.querySelectorAll("[data-home-jump]").forEach((link) => {
+    link.addEventListener("click", (ev) => {
+      if (state.activeView !== "home") {
+        ev.preventDefault();
+        setActiveView("home", false);
+        const sel = link.getAttribute("data-home-jump");
+        setTimeout(() => {
+          const target = document.querySelector(sel);
+          if (target) target.scrollIntoView({ behavior: "smooth" });
+        }, 60);
+      }
+    });
+  });
+
+  if (el.btnBackHome) {
+    el.btnBackHome.addEventListener("click", () => setActiveView("home"));
+  }
+  if (el.btnBrandHome) {
+    el.btnBrandHome.addEventListener("click", () => {
+      if (!state.adminUser) setActiveView("home");
+    });
+  }
+  if (el.btnDockAdmin) {
+    el.btnDockAdmin.addEventListener("click", handleAdminAuthClick);
+  }
+
   // Lightbox zoom untuk foto galeri lapangan
   if (el.galleryGrid && el.lightboxModal) {
     el.galleryGrid.addEventListener("click", (ev) => {
-      const item = ev.target.closest(".gallery-item");
-      if (!item) return;
-      el.lightboxImg.src = item.dataset.full || "";
-      el.lightboxImg.alt = item.dataset.caption || "Foto Singaraja Soccerfield";
-      el.lightboxCaption.textContent = item.dataset.caption || "";
+      const zoomBtn = ev.target.closest("[data-zoom]");
+      if (!zoomBtn) return;
+      ev.stopPropagation();
+      el.lightboxImg.src = zoomBtn.dataset.zoom || "";
+      el.lightboxImg.alt = zoomBtn.dataset.caption || "Foto Singaraja Soccerfield";
+      el.lightboxCaption.textContent = zoomBtn.dataset.caption || "";
       el.lightboxModal.classList.remove("hidden");
     });
     const closeLb = () => el.lightboxModal.classList.add("hidden");
