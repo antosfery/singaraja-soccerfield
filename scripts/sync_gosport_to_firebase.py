@@ -179,6 +179,7 @@ def load_local_manual_closures(tutup_json_path: str, notes_json_path: str, today
                 "slot_id": slot_id,
                 "date": d_str,
                 "time": t_str,
+                "public_label": str(note.get("public_label") or ("Booked" if "booking" in str(note.get("keterangan") or "").lower() else "Closed")).strip(),
                 "nama_booking": str(note.get("nama_booking") or "").strip(),
                 "no_wa": str(note.get("no_wa") or "").strip(),
                 "keterangan": str(note.get("keterangan") or "").strip(),
