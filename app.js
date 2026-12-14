@@ -172,11 +172,23 @@ const el = {
   toast: document.getElementById("toast")
 };
 
-function getTodayWitaStr() {
+function getNowWitaParts() {
   const now = new Date();
   const witaMs = now.getTime() + (now.getTimezoneOffset() + 8 * 60) * 60000;
   const d = new Date(witaMs);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return { dateStr, hour: d.getHours(), minute: d.getMinutes() };
+}
+
+function getTodayWitaStr() {
+  return getNowWitaParts().dateStr;
+}
+
+function isSlotPast(dateStr, hourInt) {
+  const nowWita = getNowWitaParts();
+  if (dateStr < nowWita.dateStr) return true;
+  if (dateStr === nowWita.dateStr && Number(hourInt) <= nowWita.hour) return true;
+  return false;
 }
 
 function pad2(n) {
@@ -777,6 +789,14 @@ function renderSlotsForSelectedDay() {
             <span class="tile-status">${escapeHtml(pubStatus)}</span>
           </div>
         `);
+      } else if (isSlotPast(state.selectedDate, h)) {
+        state.customerSelectedHours.delete(h);
+        htmlParts.push(`
+          <div class="tile-public tile-past" aria-disabled="true">
+            <span class="tile-time">${rangeLabel}</span>
+            <span class="tile-status">Lewat</span>
+          </div>
+        `);
       } else {
         availCount++;
         const isSelected = state.customerSelectedHours.has(h);
@@ -949,9 +969,15 @@ function handleCustomerBookingWa() {
   const sortedHours = [...state.customerSelectedHours].sort((a, b) => a - b);
   if (!sortedHours.length) return;
 
-  // Pastikan slot yang dipilih tidak mendadak bentrok saat realtime update masuk
+  // Pastikan slot yang dipilih tidak mendadak bentrok atau sudah lewat jamnya
   for (const h of sortedHours) {
     const sid = makeSlotId(state.selectedDate, h);
+    if (isSlotPast(state.selectedDate, h)) {
+      state.customerSelectedHours.delete(h);
+      renderAll();
+      showToast(`Jam ${formatHourRange(h)} sudah lewat. Silakan pilih jam berikutnya.`);
+      return;
+    }
     if (state.upcomingMap.has(sid) || state.manualMap.has(sid)) {
       state.customerSelectedHours.delete(h);
       renderAll();
@@ -1978,6 +2004,12 @@ function bindUIEvents() {
     const hour = Number(target.dataset.hour);
 
     if (action === "customer-toggle") {
+      if (isSlotPast(state.selectedDate, hour)) {
+        state.customerSelectedHours.delete(hour);
+        renderSlotsForSelectedDay();
+        renderCustomerBookingBar();
+        return;
+      }
       if (state.customerSelectedHours.has(hour)) {
         state.customerSelectedHours.delete(hour);
       } else {
@@ -2128,6 +2160,13 @@ function bindUIEvents() {
       if (ev.target === el.lightboxModal) closeLb();
     });
   }
+  // Perbarui tampilan slot setiap 60 detik agar jam yang baru lewat otomatis berubah abu-abu
+  setInterval(() => {
+    if (!state.adminUser && state.activeView === "schedule") {
+      renderSlotsForSelectedDay();
+      renderCustomerBookingBar();
+    }
+  }, 60000);
 }
 
 initApp();
