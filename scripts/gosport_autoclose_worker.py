@@ -53,14 +53,37 @@ def now_wita_str() -> str:
     return datetime.now(WITA).isoformat(timespec="seconds")
 
 
+def disable_windows_quick_edit():
+    """Matikan QuickEdit Mode di jendela CMD Windows agar klik layar hitam TIDAK pernah mem-pause bot!"""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        STD_INPUT_HANDLE = -10
+        ENABLE_QUICK_EDIT_MODE = 0x0040
+        ENABLE_EXTENDED_FLAGS = 0x0080
+        h_stdin = kernel32.GetStdHandle(STD_INPUT_HANDLE)
+        mode = ctypes.c_uint32()
+        if kernel32.GetConsoleMode(h_stdin, ctypes.byref(mode)):
+            new_mode = (mode.value & ~ENABLE_QUICK_EDIT_MODE) | ENABLE_EXTENDED_FLAGS
+            kernel32.SetConsoleMode(h_stdin, new_mode)
+    except Exception:
+        pass
+
+
 def log(msg: str):
     ts = datetime.now(WITA).strftime("%H:%M:%S")
     line = f"[{ts} WITA] {msg}"
-    print(line, flush=True)
+    # Tulis ke file log LEBIH DULU sebelum print ke konsol agar tidak pernah hilang jika stdout tertahan
     try:
         DEFAULT_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
         with open(DEFAULT_LOG_PATH, "a", encoding="utf-8") as f:
             f.write(f"[{datetime.now(WITA).strftime('%Y-%m-%d %H:%M:%S')}] {msg}\n")
+    except Exception:
+        pass
+    try:
+        print(line, flush=True)
     except Exception:
         pass
 
@@ -354,25 +377,28 @@ class GosportCmsSession:
             pass
 
     def get_page1_ongoing_rows(self) -> tuple[set[tuple[str, int]], dict[str, dict]]:
-        """Ambil seluruh baris Ongoing Page 1 beserta `data-row-key` uniknya untuk anti-double-tutup & hapus presisi."""
+        """Ambil seluruh baris Ongoing Page 1 beserta `data-row-key` uniknya (~10ms via single JS evaluate)."""
         self.ensure_on_tutup_page(wait_for_login=False, force_reload=True)
         ongoing_slots: set[tuple[str, int]] = set()
         rows_by_key: dict[str, dict] = {}
-        rows = self.page.locator(".ant-table-row")
-        count = rows.count()
-        for i in range(count):
-            row_el = rows.nth(i)
-            row_key = (row_el.get_attribute("data-row-key") or "").strip()
-            cells = row_el.locator("td").all_inner_texts()
+        raw_rows = self.page.evaluate(
+            """() => Array.from(document.querySelectorAll('tr.ant-table-row')).map(tr => ({
+                key: (tr.getAttribute('data-row-key') || '').trim(),
+                cells: Array.from(tr.querySelectorAll('td')).map(td => (td.innerText || '').trim())
+            }))"""
+        )
+        for item in raw_rows or []:
+            cells = item.get("cells") or []
             if len(cells) < 6:
                 continue
-            status = cells[5].strip().lower()
+            status = str(cells[5] or "").strip().lower()
             if status != "ongoing":
                 continue
-            p_start = parse_gosport_dt(cells[3].strip())
-            p_end = parse_gosport_dt(cells[4].strip())
+            p_start = parse_gosport_dt(cells[3])
+            p_end = parse_gosport_dt(cells[4])
             if p_start and p_end:
                 ongoing_slots |= expand_hours(p_start[0], p_start[1], p_end[0], p_end[1])
+                row_key = str(item.get("key") or "").strip()
                 if row_key:
                     rows_by_key[row_key] = {
                         "row_key": row_key,
@@ -500,9 +526,17 @@ class GosportCmsSession:
                 pass
             raise
 
-    def submit_arena_tutup_and_capture_key(self, aktivitas: str, target_date: str, start_hour: int, end_hour: int) -> str:
+    def submit_arena_tutup_and_capture_key(
+        self,
+        aktivitas: str,
+        target_date: str,
+        start_hour: int,
+        end_hour: int,
+        before_rows: dict[str, dict] | None = None,
+    ) -> tuple[str, dict[str, dict]]:
         """Tutup 1 blok jadwal lalu tangkap `data-row-key` unik yang BARU dibuat agar hapus hold 100% presisi."""
-        _, before_rows = self.get_page1_ongoing_rows()
+        if before_rows is None:
+            _, before_rows = self.get_page1_ongoing_rows()
         before_keys = set(before_rows.keys())
 
         self.submit_arena_tutup(aktivitas, target_date, start_hour, end_hour)
@@ -518,11 +552,11 @@ class GosportCmsSession:
             and info["end_hour"] == end_hour
         ]
         if len(new_keys) == 1:
-            return new_keys[0]
+            return new_keys[0], after_rows
         if new_keys:
             new_keys.sort(key=lambda x: int(x) if x.isdigit() else 0, reverse=True)
-            return new_keys[0]
-        return ""
+            return new_keys[0], after_rows
+        return "", after_rows
 
     def delete_arena_tutup_by_exact_key(self, row_key: str, target_date: str, start_hour: int, end_hour: int) -> bool:
         """
@@ -714,7 +748,7 @@ def check_order_status_on_server(order_id: str) -> str:
         return ""
 
 
-def process_payment_holds(db, cms: GosportCmsSession, api_key: str):
+def process_payment_holds(db, cms: GosportCmsSession, api_key: str, holds_override: list[dict] | None = None):
     """
     Opsi A — Kunci Sementara GoSport saat Checkout DOKU (10 Menit) & Lepas Aman jika Cancel/Expired:
     1) pending_hold_close (masih aktif): tutup sementara di GoSport CMS & catat exact `data-row-key`.
@@ -723,11 +757,14 @@ def process_payment_holds(db, cms: GosportCmsSession, api_key: str):
          dan tanggal + jam persis sama! Tidak mungkin menghapus jadwal tutup lainnya!
     """
     now_ms = int(time.time() * 1000)
-    all_holds = []
-    for doc in db.collection("payment_holds").stream():
-        d = doc.to_dict() or {}
-        d["slot_id"] = doc.id
-        all_holds.append(d)
+    if holds_override is not None:
+        all_holds = list(holds_override)
+    else:
+        all_holds = []
+        for doc in db.collection("payment_holds").stream():
+            d = doc.to_dict() or {}
+            d["slot_id"] = doc.id
+            all_holds.append(d)
     if not all_holds:
         return
 
@@ -738,13 +775,14 @@ def process_payment_holds(db, cms: GosportCmsSession, api_key: str):
         and int(h.get("expires_at_ms") or 0) > now_ms
     ]
     if to_close:
+        log(f"Memproses {len(to_close)} slot hold checkout DOKU (kunci sementara 10 menit di GoSport)...")
         # Kelompokkan per order_id + tanggal + blok jam berurutan agar 1 baris hold = 1 data-row-key unik!
         by_order_date: dict[tuple[str, str], list[dict]] = {}
         for h in to_close:
             key = (str(h.get("order_id") or ""), str(h.get("date") or ""))
             by_order_date.setdefault(key, []).append(h)
 
-        ongoing_slots = cms.get_page1_ongoing_slots()
+        ongoing_slots, current_rows = cms.get_page1_ongoing_rows()
         upcoming_cache: dict[str, dict[int, dict]] = {}
 
         for (oid, d_str), items in by_order_date.items():
@@ -790,7 +828,9 @@ def process_payment_holds(db, cms: GosportCmsSession, api_key: str):
 
                 try:
                     t0 = time.perf_counter()
-                    row_key = cms.submit_arena_tutup_and_capture_key(akt, d_str, sh, eh)
+                    row_key, current_rows = cms.submit_arena_tutup_and_capture_key(
+                        akt, d_str, sh, eh, before_rows=current_rows
+                    )
                     for h in range(sh, eh + 1):
                         ongoing_slots.add((d_str, h))
                     el = time.perf_counter() - t0
@@ -898,6 +938,7 @@ def process_payment_holds(db, cms: GosportCmsSession, api_key: str):
 
 
 def main():
+    disable_windows_quick_edit()
     load_dotenv(DEFAULT_ENV_PATH)
 
     parser = argparse.ArgumentParser(description="Real-time GoSport CMS Auto-Close + Safe 10-Min Hold Worker")
@@ -931,7 +972,8 @@ def main():
         return
 
     event_q: queue.Queue[dict[str, dict]] = queue.Queue()
-    hold_trigger_q: queue.Queue[bool] = queue.Queue()
+    hold_q: queue.Queue[list[dict]] = queue.Queue()
+    latest_holds_cache: list[dict] = []
 
     def on_snapshot(col_snapshot, changes, read_time):
         docs = {}
@@ -943,18 +985,22 @@ def main():
             event_q.put(docs)
 
     def on_holds_snapshot(col_snapshot, changes, read_time):
-        if col_snapshot:
-            hold_trigger_q.put(True)
+        items = []
+        for doc in col_snapshot:
+            data = doc.to_dict() or {}
+            data["slot_id"] = doc.id
+            items.append(data)
+        hold_q.put(items)
 
     watch = pending_query.on_snapshot(on_snapshot)
     watch_holds = holds_col.on_snapshot(on_holds_snapshot)
-    log("Worker AKTIF & STANDBY! Memantau booking lunas + hold checkout DOKU 10 menit secara real-time...")
+    log("Worker AKTIF & STANDBY! Memantau booking lunas + hold checkout DOKU 10 menit secara real-time (Anti-Pause Aktif)...")
 
     last_hold_sweep = 0.0
     try:
         while True:
             got_manual = None
-            got_hold = False
+            got_hold_update = False
             try:
                 got_manual = event_q.get(timeout=1.0)
             except queue.Empty:
@@ -962,7 +1008,8 @@ def main():
 
             while True:
                 try:
-                    got_hold = hold_trigger_q.get_nowait() or got_hold
+                    latest_holds_cache = hold_q.get_nowait()
+                    got_hold_update = True
                 except queue.Empty:
                     break
 
@@ -980,12 +1027,17 @@ def main():
                     time.sleep(3)
 
             now_mono = time.monotonic()
-            if got_hold or (now_mono - last_hold_sweep >= 10.0):
+            if latest_holds_cache and (got_hold_update or (now_mono - last_hold_sweep >= 10.0)):
                 last_hold_sweep = now_mono
-                if got_hold:
-                    time.sleep(0.5)
+                if got_hold_update:
+                    time.sleep(0.4)
+                    while True:
+                        try:
+                            latest_holds_cache = hold_q.get_nowait()
+                        except queue.Empty:
+                            break
                 try:
-                    process_payment_holds(db, cms, api_key)
+                    process_payment_holds(db, cms, api_key, holds_override=latest_holds_cache)
                 except Exception as exc:
                     log(f"Kesalahan saat memproses hold DOKU: {exc}")
                     time.sleep(3)

@@ -152,7 +152,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261215r" />
+  <link rel="stylesheet" href="./styles.css?v=20261215s" />
 </head>
 <body class="header-over-hero">
   <!-- ========================================================================
@@ -645,6 +645,15 @@
         </div>
 
         <div class="admin-cmd-grid">
+          <button id="btnAdminUpcoming" class="admin-menu-btn tone-cyan" type="button">
+            <span class="admin-menu-icon" aria-hidden="true">📋</span>
+            <span class="admin-menu-copy">
+              <strong>Upcoming</strong>
+              <small id="adminUpcomingBtnSub">Jadwal &amp; Riwayat</small>
+            </span>
+            <span class="admin-menu-arrow" aria-hidden="true">›</span>
+          </button>
+
           <button id="btnAdminMembers" class="admin-menu-btn tone-blue" type="button">
             <span class="admin-menu-icon" aria-hidden="true">👥</span>
             <span class="admin-menu-copy">
@@ -1158,6 +1167,64 @@
         <div class="modal-footer">
           <button id="btnDonePayment" class="btn btn-outline" type="button">Selesai</button>
           <a id="btnSendReceiptWa" class="btn btn-wa" href="#" target="_blank" rel="noopener">💬 Kirim Bukti ke WA Admin</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Upcoming & Riwayat Booking (KHUSUS ADMIN — Bergaya GoSport) -->
+  <div id="adminUpcomingModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="adminUpcomingModalTitle">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <div>
+          <h3 id="adminUpcomingModalTitle">📋 Daftar Booking Upcoming &amp; Riwayat</h3>
+          <div id="adminUpcomingSubtitle" class="muted" style="font-size:0.78rem;margin-top:2px;">Gabungan GoSport Live, DOKU Online, &amp; Tutup Manual</div>
+        </div>
+        <button class="btn-icon" id="btnCloseAdminUpcomingModal" type="button" aria-label="Tutup">✕</button>
+      </div>
+      <div class="modal-body" style="gap:12px;">
+        <div class="member-tabs" role="tablist">
+          <button type="button" id="tabAdminUpcoming" class="member-tab-btn is-active" data-up-tab="upcoming">📅 Upcoming (Akan Datang)</button>
+          <button type="button" id="tabAdminHistory" class="member-tab-btn" data-up-tab="history">🕘 Riwayat (Sudah Lewat)</button>
+        </div>
+
+        <div id="adminUpcomingKpis" class="up-kpi-row"></div>
+
+        <div class="up-toolbar">
+          <input id="adminUpcomingSearch" type="search" placeholder="Cari nama penyewa, No HP, tanggal, order ID, atau keterangan..." />
+          <select id="adminHistoryDays" class="hidden" aria-label="Rentang riwayat">
+            <option value="7">7 Hari Terakhir</option>
+            <option value="14" selected>14 Hari Terakhir</option>
+            <option value="30">30 Hari Terakhir</option>
+            <option value="90">90 Hari Terakhir</option>
+          </select>
+        </div>
+
+        <div id="adminUpcomingFilters" class="up-filter-pills">
+          <button type="button" class="pill active" data-up-filter="all">Semua</button>
+          <button type="button" class="pill" data-up-filter="today">Hari Ini</button>
+          <button type="button" class="pill" data-up-filter="tomorrow">Besok</button>
+          <button type="button" class="pill" data-up-filter="unpaid">Belum Lunas (DP / Non DP)</button>
+          <button type="button" class="pill" data-up-filter="paid">Lunas</button>
+          <button type="button" class="pill" data-up-filter="doku">Online Web (DOKU)</button>
+          <button type="button" class="pill" data-up-filter="gosport">GoSport</button>
+        </div>
+
+        <div id="adminUpcomingStatusBar" class="muted hidden" style="font-size:0.78rem;"></div>
+
+        <div class="up-table-wrap">
+          <table class="up-table">
+            <thead>
+              <tr>
+                <th>Jadwal</th>
+                <th>Penyewa &amp; WA</th>
+                <th>Pembayaran &amp; Nominal</th>
+                <th>Sumber &amp; Keterangan</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="adminUpcomingTableBody"></tbody>
+          </table>
         </div>
       </div>
     </div>
@@ -1911,6 +1978,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261215r"></script>
+  <script type="module" src="./app.js?v=20261215s"></script>
 </body>
 </html>

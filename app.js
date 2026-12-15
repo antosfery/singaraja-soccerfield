@@ -80,7 +80,11 @@ const state = {
     rafId: null
   },
   appliedPromo: null, // { kind: "voucher" | "loyalty", code, label, type, value, maxDiscount, customBenefit, loyaltyPhone }
-  checkedLoyaltyCard: null
+  checkedLoyaltyCard: null,
+  adminUpTab: "upcoming", // "upcoming" | "history"
+  adminUpFilter: "all",
+  adminUpSearch: "",
+  adminHistoryCache: null
 };
 
 const el = {
@@ -94,6 +98,8 @@ const el = {
   btnHeaderCart: document.getElementById("btnHeaderCart"),
   headerCartCount: document.getElementById("headerCartCount"),
   btnAdminAuth: document.getElementById("btnAdminAuth"),
+  btnAdminUpcoming: document.getElementById("btnAdminUpcoming"),
+  adminUpcomingBtnSub: document.getElementById("adminUpcomingBtnSub"),
   btnAdminMembers: document.getElementById("btnAdminMembers"),
   btnAdminVouchers: document.getElementById("btnAdminVouchers"),
   btnAdminClubs: document.getElementById("btnAdminClubs"),
@@ -438,6 +444,17 @@ const el = {
   memberCheckoutSummary: document.getElementById("memberCheckoutSummary"),
   btnSwitchToRegister: document.getElementById("btnSwitchToRegister"),
   btnSwitchToLogin: document.getElementById("btnSwitchToLogin"),
+  adminUpcomingModal: document.getElementById("adminUpcomingModal"),
+  btnCloseAdminUpcomingModal: document.getElementById("btnCloseAdminUpcomingModal"),
+  adminUpcomingSubtitle: document.getElementById("adminUpcomingSubtitle"),
+  tabAdminUpcoming: document.getElementById("tabAdminUpcoming"),
+  tabAdminHistory: document.getElementById("tabAdminHistory"),
+  adminUpcomingKpis: document.getElementById("adminUpcomingKpis"),
+  adminUpcomingSearch: document.getElementById("adminUpcomingSearch"),
+  adminHistoryDays: document.getElementById("adminHistoryDays"),
+  adminUpcomingFilters: document.getElementById("adminUpcomingFilters"),
+  adminUpcomingStatusBar: document.getElementById("adminUpcomingStatusBar"),
+  adminUpcomingTableBody: document.getElementById("adminUpcomingTableBody"),
   toast: document.getElementById("toast")
 };
 
@@ -1112,6 +1129,16 @@ function renderAdminStats() {
   }
   el.statAvailable.textContent = avail;
   el.statSelectedDateLabel.textContent = formatDateLong(state.selectedDate);
+
+  if (el.adminUpcomingBtnSub) {
+    const todayStr = getTodayWitaStr();
+    const rows = collectAdminUpcomingRows();
+    const todayCount = rows.filter((r) => r.date === todayStr).length;
+    el.adminUpcomingBtnSub.textContent = `${rows.length} aktif • ${todayCount} hari ini`;
+  }
+  if (el.adminUpcomingModal && !el.adminUpcomingModal.classList.contains("hidden") && state.adminUpTab === "upcoming") {
+    renderAdminUpcomingTable();
+  }
 }
 
 function renderAdminCalendar() {
@@ -3140,6 +3167,536 @@ async function handleMemberLogout() {
     }
   } catch {}
   showToast("Berhasil keluar dari akun Member.");
+}
+
+// ============================================================================
+// ADMIN UPCOMING & RIWAYAT BOOKING (BERGAYA GOSPORT — GABUNGAN SEMUA SUMBER)
+// ============================================================================
+
+function getTomorrowWitaStr() {
+  const { year, month, day } = getNowWitaParts();
+  const dt = new Date(Date.UTC(year, month - 1, day + 1));
+  return `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
+}
+
+function getHariShort(dateStr) {
+  const [y, m, d] = String(dateStr || "").split("-").map(Number);
+  if (!y || !m || !d) return "";
+  return HARI_SHORT[new Date(y, m - 1, d).getDay()] || "";
+}
+
+function parseHourFromTime(timeStr, fallback = 0) {
+  const h = parseInt(String(timeStr || "").split(":")[0], 10);
+  return Number.isFinite(h) ? h : Number(fallback || 0);
+}
+
+function normalizeGosportRow(b, isHistory = false) {
+  const dateStr = String(b.date || "").trim();
+  const hour = parseHourFromTime(b.time, b.hour);
+  const timeStr = `${pad2(hour)}:00`;
+  const statusRaw = String(b.status || "").trim();
+  const statusLower = statusRaw.toLowerCase();
+  const dpNum = Number(b.dp || 0);
+  const repNum = Number(b.repayment || 0);
+  const totalEst = dpNum + repNum;
+
+  let payCategory = "manual";
+  let payClass = "up-pay-manual";
+  let payLabel = statusRaw || "GoSport";
+  let nominalText = "";
+  let sisaText = "";
+
+  if (Number(b.status_code) === 1 || /menunggu|pending/i.test(statusLower)) {
+    payCategory = "pending";
+    payClass = "up-pay-pending";
+    payLabel = "⏳ Menunggu Bayar";
+    if (totalEst > 0) nominalText = `Tagihan ${formatRp(totalEst)}`;
+  } else if (/batal|cancel|expired|gagal/i.test(statusLower)) {
+    payCategory = "cancelled";
+    payClass = "up-pay-pending";
+    payLabel = `✕ ${statusRaw || "Batal"}`;
+    if (totalEst > 0) nominalText = formatRp(totalEst);
+  } else if (/lunas|paid|selesai/i.test(statusLower) && repNum <= 0) {
+    payCategory = "lunas";
+    payClass = "up-pay-lunas";
+    payLabel = isHistory && /selesai/i.test(statusLower) ? "✅ Selesai / Lunas" : "✅ LUNAS";
+    if (totalEst > 0) nominalText = formatRp(totalEst);
+  } else if (/dp|down/i.test(statusLower) || dpNum > 0 || repNum > 0) {
+    payCategory = "dp";
+    payClass = "up-pay-dp";
+    payLabel = "🟡 DP (GoSport)";
+    if (dpNum > 0) nominalText = `DP ${formatRp(dpNum)}`;
+    if (repNum > 0) sisaText = `Sisa ${formatRp(repNum)}`;
+  } else if (isHistory) {
+    payCategory = "lunas";
+    payClass = "up-pay-lunas";
+    payLabel = `✅ ${statusRaw || "Selesai"}`;
+  }
+
+  const extraNote = [];
+  if (b.booking_code) extraNote.push(`Kode: ${b.booking_code}`);
+  if (b.payment_expired && payCategory === "pending") extraNote.push(`Exp: ${b.payment_expired}`);
+
+  return {
+    key: `gs_${dateStr}_${timeStr}_${b.booking_code || b.fullname || ""}`,
+    slotId: b.slot_id || makeSlotId(dateStr, hour),
+    date: dateStr,
+    hour,
+    time: timeStr,
+    name: String(b.fullname || "Penyewa GoSport").trim(),
+    phone: String(b.handphone || "").trim(),
+    payCategory,
+    payClass,
+    payLabel,
+    nominalText,
+    sisaText,
+    sourceKind: "gosport",
+    sourceLabel: "GoSport",
+    sourceClass: "up-src-gosport",
+    noteText: extraNote.join(" • ") || statusRaw || "Via Aplikasi GoSport",
+    orderId: String(b.booking_code || "").trim(),
+    editableManual: false
+  };
+}
+
+function normalizeManualRow(c) {
+  const dateStr = String(c.date || "").trim();
+  const hour = parseHourFromTime(c.time, c.hour);
+  const timeStr = `${pad2(hour)}:00`;
+  const ket = String(c.keterangan || "").trim();
+  const src = String(c.source || "").toLowerCase();
+  const orderId = String(c.payment_order_id || "").trim();
+  const isDoku = src.includes("doku") || src.includes("online") || Boolean(orderId) || /doku|order\s+ssf-/i.test(ket);
+  const isClub = src === "club_membership" || Boolean(c.club_id) || /\bclub\b/i.test(ket);
+  const isSpecial = src === "member_special" || /special/i.test(ket);
+  const payType = String(c.payment_type || "").toLowerCase();
+
+  let payCategory = "manual";
+  let payClass = "up-pay-manual";
+  let payLabel = "📝 Non DP / Manual";
+
+  if (payType === "full" || /lunas|bayar penuh|100%/i.test(ket)) {
+    payCategory = "lunas";
+    payClass = "up-pay-lunas";
+    payLabel = isDoku ? "✅ LUNAS (DOKU)" : "✅ LUNAS";
+  } else if (payType === "dp50" || /\bdp\b|sudah dp|dp 50%/i.test(ket)) {
+    payCategory = "dp";
+    payClass = "up-pay-dp";
+    payLabel = isDoku ? "🟡 DP 50% (DOKU)" : "🟡 Sudah DP";
+  } else if (isClub) {
+    payCategory = "special";
+    payClass = "up-pay-special";
+    payLabel = "🏆 Club 1 Thn";
+  } else if (isSpecial) {
+    payCategory = "special";
+    payClass = "up-pay-special";
+    payLabel = "⭐ Member Special";
+  }
+
+  const paidAmt = Number(c.pay_amount || c.dp_amount || 0);
+  const remAmt = Number(c.remaining_amount || 0);
+  const rateEst = getHourlyRate(dateStr, hour);
+  let nominalText = "";
+  let sisaText = "";
+  if (paidAmt > 0) {
+    nominalText = payCategory === "lunas" ? `Bayar ${formatRp(paidAmt)}` : `DP ${formatRp(paidAmt)}`;
+    if (remAmt > 0) sisaText = `Sisa ${formatRp(remAmt)}`;
+  } else if (rateEst > 0) {
+    nominalText = `Tarif ${formatRp(rateEst)}`;
+  }
+
+  const gsStatus = c.gosport_status === "synced_gosport"
+    ? "Tutup GoSport ✓"
+    : (c.gosport_status === "conflict_gosport" ? "⚠️ Bentrok GoSport" : "Antre Tutup GoSport");
+
+  return {
+    key: `mn_${dateStr}_${timeStr}`,
+    slotId: c.slot_id || makeSlotId(dateStr, hour),
+    date: dateStr,
+    hour,
+    time: timeStr,
+    name: String(c.nama_booking || "Tutup Manual").trim(),
+    phone: String(c.no_wa || "").trim(),
+    payCategory,
+    payClass,
+    payLabel,
+    nominalText,
+    sisaText,
+    sourceKind: isDoku ? "doku" : "manual",
+    sourceLabel: isDoku ? "Web DOKU" : (isClub ? "Club Admin" : (isSpecial ? "Web Special" : "Manual Admin")),
+    sourceClass: isDoku ? "up-src-doku" : "",
+    noteText: [ket, orderId ? `Order: ${orderId}` : "", gsStatus].filter(Boolean).join(" • "),
+    orderId,
+    editableManual: true
+  };
+}
+
+function collectAdminUpcomingRows() {
+  const todayStr = getTodayWitaStr();
+  const nowMs = Date.now();
+  const rows = [];
+  const seenSlots = new Set();
+
+  for (const b of state.upcomingMap.values()) {
+    if (!b || !b.date || b.date < todayStr) continue;
+    const row = normalizeGosportRow(b, false);
+    rows.push(row);
+    seenSlots.add(row.slotId);
+  }
+
+  for (const c of state.manualMap.values()) {
+    if (!c || !c.date || c.date < todayStr) continue;
+    const row = normalizeManualRow(c);
+    rows.push(row);
+    seenSlots.add(row.slotId);
+  }
+
+  for (const [sid, h] of state.holdsMap.entries()) {
+    if (!h || !h.date || h.date < todayStr) continue;
+    if (Number(h.expires_at_ms || 0) <= nowMs) continue;
+    if (seenSlots.has(sid)) continue;
+    const hour = parseHourFromTime(h.time, h.hour);
+    const leftSec = Math.max(0, Math.ceil((Number(h.expires_at_ms) - nowMs) / 1000));
+    const mm = Math.floor(leftSec / 60);
+    const ss = leftSec % 60;
+    rows.push({
+      key: `hold_${sid}`,
+      slotId: sid,
+      date: h.date,
+      hour,
+      time: `${pad2(hour)}:00`,
+      name: String(h.nama || "Checkout DOKU").trim(),
+      phone: String(h.no_hp || "").trim(),
+      payCategory: "pending",
+      payClass: "up-pay-pending",
+      payLabel: "⏳ Menunggu Bayar (DOKU)",
+      nominalText: `Sisa waktu ${mm}:${pad2(ss)}`,
+      sisaText: h.gosport_hold_status === "held_in_gosport" ? "Terkunci sementara di GoSport ✓" : "Proses kunci GoSport...",
+      sourceKind: "doku",
+      sourceLabel: "Hold DOKU 10m",
+      sourceClass: "up-src-doku",
+      noteText: h.order_id ? `Order: ${h.order_id}` : "Sedang menunggu transfer VA",
+      orderId: String(h.order_id || ""),
+      editableManual: false
+    });
+  }
+
+  rows.sort((a, b) => a.date.localeCompare(b.date) || a.hour - b.hour);
+  return rows;
+}
+
+async function loadAdminHistoryRows(days = 14, forceRefresh = false) {
+  const numDays = Math.max(1, Math.min(90, parseInt(days, 10) || 14));
+  if (
+    !forceRefresh &&
+    state.adminHistoryCache &&
+    state.adminHistoryCache.days === numDays &&
+    Date.now() - state.adminHistoryCache.fetchedAt < 60_000
+  ) {
+    renderAdminUpcomingTable();
+    return;
+  }
+
+  if (el.adminUpcomingStatusBar) {
+    el.adminUpcomingStatusBar.textContent = `⏳ Mengambil data riwayat ${numDays} hari terakhir dari GoSport & DOKU...`;
+    el.adminUpcomingStatusBar.classList.remove("hidden");
+  }
+  if (el.adminUpcomingTableBody) {
+    el.adminUpcomingTableBody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:24px;" class="muted">⏳ Memuat riwayat booking ${numDays} hari terakhir...</td></tr>`;
+  }
+
+  const nowWita = getNowWitaParts();
+  const todayStr = nowWita.dateStr;
+  let periodStart = "";
+  let gosportHist = [];
+  let dokuOrders = [];
+
+  try {
+    const token = await getCurrentIdToken();
+    const resp = await fetch(
+      `${getVercelApiBase()}/api/sync-gosport?action=history&days=${numDays}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok) {
+      throw new Error(data.error || `Gagal memuat riwayat (${resp.status})`);
+    }
+    periodStart = data.period_start || "";
+    gosportHist = Array.isArray(data.gosport_history) ? data.gosport_history : [];
+    dokuOrders = Array.isArray(data.doku_orders) ? data.doku_orders : [];
+  } catch (err) {
+    if (el.adminUpcomingStatusBar) {
+      el.adminUpcomingStatusBar.textContent = `⚠️ Riwayat server sebagian gagal dimuat (${err.message}). Menampilkan data lokal.`;
+      el.adminUpcomingStatusBar.classList.remove("hidden");
+    }
+  }
+
+  if (!periodStart) {
+    const dt = new Date(Date.UTC(nowWita.year, nowWita.month - 1, nowWita.day - numDays));
+    periodStart = `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
+  }
+
+  const rows = [];
+  const dokuOrderSlotKeys = new Set();
+
+  // 1) GoSport /order/history (Selesai & Batal)
+  for (const b of gosportHist) {
+    if (!b || !b.date) continue;
+    rows.push(normalizeGosportRow(b, true));
+  }
+
+  // 2) Order DOKU dari Firestore payment_orders (paid / expired / failed / past pending)
+  for (const o of dokuOrders) {
+    const st = String(o.status || "").toLowerCase();
+    const slots = Array.isArray(o.slots) && o.slots.length > 0
+      ? o.slots
+      : [{ date: o.date, hour: 0, time: "00:00", slot_id: `${o.date}_00:00` }];
+
+    for (const s of slots) {
+      const dStr = String(s.date || o.date || "").trim();
+      const hr = parseHourFromTime(s.time, s.hour);
+      const isPast = dStr < todayStr || (dStr === todayStr && hr < nowWita.hour);
+      if (!isPast && st !== "expired" && st !== "failed" && st !== "cancelled") continue;
+
+      const sid = s.slot_id || makeSlotId(dStr, hr);
+      dokuOrderSlotKeys.add(`${o.order_id}_${sid}`);
+
+      let payCategory = "lunas";
+      let payClass = "up-pay-lunas";
+      let payLabel = "✅ LUNAS (DOKU)";
+      if (st === "expired" || st === "failed" || st === "cancelled") {
+        payCategory = "cancelled";
+        payClass = "up-pay-pending";
+        payLabel = st === "expired" ? "✕ Kedaluwarsa" : "✕ Gagal / Batal";
+      } else if (st === "pending") {
+        payCategory = "pending";
+        payClass = "up-pay-pending";
+        payLabel = "⏳ Belum Dibayar";
+      } else if (String(o.payment_type || "") === "dp50") {
+        payCategory = "dp";
+        payClass = "up-pay-dp";
+        payLabel = "🟡 DP 50% (DOKU)";
+      }
+
+      const paidAmt = Number(o.pay_amount || 0);
+      const remAmt = Number(o.remaining_amount || 0);
+      rows.push({
+        key: `dk_${o.order_id}_${sid}`,
+        slotId: sid,
+        date: dStr,
+        hour: hr,
+        time: `${pad2(hr)}:00`,
+        name: String(o.nama || "Pelanggan DOKU").trim(),
+        phone: String(o.no_hp || "").trim(),
+        payCategory,
+        payClass,
+        payLabel,
+        nominalText: paidAmt > 0 ? formatRp(paidAmt) : "",
+        sisaText: st === "paid" && remAmt > 0 ? `Sisa ${formatRp(remAmt)}` : (o.promo_label ? `Promo: ${o.promo_label}` : ""),
+        sourceKind: "doku",
+        sourceLabel: `DOKU ${(o.doku_channel || o.payment_method || "VA").toUpperCase()}`,
+        sourceClass: "up-src-doku",
+        noteText: `Order: ${o.order_id}`,
+        orderId: String(o.order_id || ""),
+        editableManual: state.manualMap.has(sid)
+      });
+    }
+  }
+
+  // 3) Tutup Manual & Booking Web yang sudah lewat di manualMap (termasuk yang tidak lewat DOKU)
+  for (const c of state.manualMap.values()) {
+    if (!c || !c.date || c.date < periodStart) continue;
+    const hr = parseHourFromTime(c.time, c.hour);
+    const isPast = c.date < todayStr || (c.date === todayStr && hr < nowWita.hour);
+    if (!isPast) continue;
+    const sid = c.slot_id || makeSlotId(c.date, hr);
+    if (c.payment_order_id && dokuOrderSlotKeys.has(`${c.payment_order_id}_${sid}`)) continue;
+    rows.push(normalizeManualRow(c));
+  }
+
+  rows.sort((a, b) => b.date.localeCompare(a.date) || b.hour - a.hour);
+  state.adminHistoryCache = {
+    days: numDays,
+    periodStart,
+    periodEnd: todayStr,
+    rows,
+    fetchedAt: Date.now()
+  };
+
+  if (el.adminUpcomingStatusBar) {
+    el.adminUpcomingStatusBar.textContent =
+      `Periode ${formatDateShort(periodStart)} – ${formatDateShort(todayStr)} • ${rows.length} catatan riwayat (GoSport + DOKU + Manual).`;
+    el.adminUpcomingStatusBar.classList.remove("hidden");
+  }
+  renderAdminUpcomingTable();
+}
+
+function renderAdminUpcomingTable() {
+  if (!el.adminUpcomingTableBody || !el.adminUpcomingKpis) return;
+  const isHistory = state.adminUpTab === "history";
+  const todayStr = getTodayWitaStr();
+  const tomorrowStr = getTomorrowWitaStr();
+  const nowHour = getNowWitaParts().hour;
+
+  const baseRows = isHistory
+    ? (state.adminHistoryCache?.rows || [])
+    : collectAdminUpcomingRows();
+
+  // Hitung KPI
+  if (!isHistory) {
+    const kToday = baseRows.filter((r) => r.date === todayStr).length;
+    const kLunas = baseRows.filter((r) => r.payCategory === "lunas").length;
+    const kUnpaid = baseRows.filter((r) => r.payCategory === "dp" || r.payCategory === "manual" || r.payCategory === "special").length;
+    const kPending = baseRows.filter((r) => r.payCategory === "pending").length;
+    el.adminUpcomingKpis.innerHTML = `
+      <div class="up-kpi"><span>Total Upcoming</span><strong>${baseRows.length}</strong></div>
+      <div class="up-kpi kpi-blue"><span>Hari Ini</span><strong>${kToday}</strong></div>
+      <div class="up-kpi kpi-green"><span>Lunas</span><strong>${kLunas}</strong></div>
+      <div class="up-kpi kpi-amber"><span>DP / Belum Lunas</span><strong>${kUnpaid}</strong></div>
+      <div class="up-kpi"><span>Menunggu Bayar</span><strong>${kPending}</strong></div>
+    `;
+  } else {
+    const kLunas = baseRows.filter((r) => r.payCategory === "lunas").length;
+    const kDp = baseRows.filter((r) => r.payCategory === "dp").length;
+    const kCancel = baseRows.filter((r) => r.payCategory === "cancelled").length;
+    const kDoku = baseRows.filter((r) => r.sourceKind === "doku").length;
+    el.adminUpcomingKpis.innerHTML = `
+      <div class="up-kpi"><span>Total Riwayat</span><strong>${baseRows.length}</strong></div>
+      <div class="up-kpi kpi-green"><span>Selesai / Lunas</span><strong>${kLunas}</strong></div>
+      <div class="up-kpi kpi-amber"><span>DP</span><strong>${kDp}</strong></div>
+      <div class="up-kpi"><span>Batal / Expired</span><strong>${kCancel}</strong></div>
+      <div class="up-kpi kpi-blue"><span>Online DOKU</span><strong>${kDoku}</strong></div>
+    `;
+  }
+
+  // Terapkan filter & pencarian
+  const q = (state.adminUpSearch || "").trim().toLowerCase();
+  const f = state.adminUpFilter || "all";
+
+  const filtered = baseRows.filter((r) => {
+    if (f === "today" && r.date !== todayStr) return false;
+    if (f === "tomorrow" && r.date !== tomorrowStr) return false;
+    if (f === "paid" && r.payCategory !== "lunas") return false;
+    if (f === "unpaid" && !["dp", "manual", "special", "pending"].includes(r.payCategory)) return false;
+    if (f === "doku" && r.sourceKind !== "doku") return false;
+    if (f === "gosport" && r.sourceKind !== "gosport") return false;
+    if (q) {
+      const hay = `${r.date} ${formatDateShort(r.date)} ${r.time} ${r.name} ${r.phone} ${r.payLabel} ${r.sourceLabel} ${r.noteText} ${r.orderId}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (el.adminUpcomingSubtitle) {
+    el.adminUpcomingSubtitle.textContent = isHistory
+      ? `Menampilkan ${filtered.length} dari ${baseRows.length} data riwayat yang sudah lewat`
+      : `Menampilkan ${filtered.length} dari ${baseRows.length} jadwal aktif (GoSport + DOKU + Manual)`;
+  }
+
+  if (filtered.length === 0) {
+    el.adminUpcomingTableBody.innerHTML = `
+      <tr>
+        <td colspan="5" style="text-align:center;padding:26px;" class="muted">
+          Tidak ada data booking yang cocok dengan filter / pencarian ini.
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  const maxShow = 250;
+  const shown = filtered.slice(0, maxShow);
+  el.adminUpcomingTableBody.innerHTML = shown.map((r) => {
+    const isTodayRow = r.date === todayStr;
+    const isPassedToday = !isHistory && isTodayRow && r.hour < nowHour;
+    const dayTag = isTodayRow
+      ? `<span style="color:#0284c7;font-weight:800;">Hari Ini</span>`
+      : (r.date === tomorrowStr ? `<span style="color:#059669;font-weight:800;">Besok</span>` : escapeHtml(getHariShort(r.date)));
+
+    const waBtn = r.phone
+      ? `<a class="up-mini-btn is-wa" href="${buildWaUrl(r.phone, `Halo ${r.name}, konfirmasi jadwal Singaraja Soccerfield tanggal ${formatDateLong(r.date)} jam ${formatHourRange(r.hour)} WITA.`)}" target="_blank" rel="noopener">💬 WA</a>`
+      : "";
+
+    const editBtn = r.editableManual
+      ? `<button type="button" class="up-mini-btn" data-up-edit="${escapeHtml(r.date)}|${r.hour}">✏️ Edit</button>`
+      : "";
+
+    return `
+      <tr style="${isPassedToday ? "opacity:0.72;" : ""}">
+        <td>
+          <div class="up-date-main">${dayTag}, ${escapeHtml(formatDateShort(r.date))}</div>
+          <div class="up-time-pill">${escapeHtml(formatHourRange(r.hour))} WITA${isPassedToday ? " • Lewat" : ""}</div>
+        </td>
+        <td>
+          <div style="font-weight:800;color:#0f172a;">${escapeHtml(r.name)}</div>
+          <div class="up-sub-text">${r.phone ? escapeHtml(r.phone) : `<span class="muted">Tanpa No HP</span>`}</div>
+        </td>
+        <td>
+          <span class="up-pay-badge ${r.payClass}">${escapeHtml(r.payLabel)}</span>
+          ${r.nominalText ? `<div class="up-sub-text" style="margin-top:4px;font-weight:700;color:#0f172a;">${escapeHtml(r.nominalText)}</div>` : ""}
+          ${r.sisaText ? `<div class="up-sub-text" style="color:#b45309;font-weight:700;">${escapeHtml(r.sisaText)}</div>` : ""}
+        </td>
+        <td>
+          <span class="up-src-tag ${r.sourceClass}">${escapeHtml(r.sourceLabel)}</span>
+          <div class="up-sub-text" style="margin-top:4px;">${escapeHtml(r.noteText)}</div>
+        </td>
+        <td>
+          <div class="up-actions-cell">
+            ${waBtn}
+            <button type="button" class="up-mini-btn" data-up-jump="${escapeHtml(r.date)}">📅 Lihat</button>
+            ${editBtn}
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join("") + (filtered.length > maxShow
+    ? `<tr><td colspan="5" style="text-align:center;padding:12px;" class="muted">Menampilkan ${maxShow} baris pertama dari ${filtered.length} hasil. Gunakan pencarian untuk menyaring lebih spesifik.</td></tr>`
+    : "");
+}
+
+function switchAdminUpcomingTab(tab) {
+  state.adminUpTab = tab === "history" ? "history" : "upcoming";
+  const isHistory = state.adminUpTab === "history";
+
+  if (el.tabAdminUpcoming) el.tabAdminUpcoming.classList.toggle("is-active", !isHistory);
+  if (el.tabAdminHistory) el.tabAdminHistory.classList.toggle("is-active", isHistory);
+  if (el.adminHistoryDays) el.adminHistoryDays.classList.toggle("hidden", !isHistory);
+
+  // Sembunyikan pill "Hari Ini" & "Besok" saat di tab Riwayat (reset ke "all" jika sedang terpilih)
+  if (el.adminUpcomingFilters) {
+    el.adminUpcomingFilters.querySelectorAll("[data-up-filter]").forEach((btn) => {
+      const fVal = btn.dataset.upFilter;
+      if (fVal === "today" || fVal === "tomorrow") {
+        btn.classList.toggle("hidden", isHistory);
+      }
+    });
+    if (isHistory && (state.adminUpFilter === "today" || state.adminUpFilter === "tomorrow")) {
+      state.adminUpFilter = "all";
+      el.adminUpcomingFilters.querySelectorAll("[data-up-filter]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.upFilter === "all");
+      });
+    }
+  }
+
+  if (isHistory) {
+    const days = Number(el.adminHistoryDays?.value || 14);
+    loadAdminHistoryRows(days, false);
+  } else {
+    if (el.adminUpcomingStatusBar) el.adminUpcomingStatusBar.classList.add("hidden");
+    renderAdminUpcomingTable();
+  }
+}
+
+function openAdminUpcomingModal() {
+  if (!state.adminUser || !el.adminUpcomingModal) return;
+  state.adminUpSearch = "";
+  if (el.adminUpcomingSearch) el.adminUpcomingSearch.value = "";
+  el.adminUpcomingModal.classList.remove("hidden");
+  switchAdminUpcomingTab("upcoming");
+}
+
+function closeAdminUpcomingModal() {
+  if (el.adminUpcomingModal) el.adminUpcomingModal.classList.add("hidden");
 }
 
 // ============================================================================
@@ -5368,6 +5925,59 @@ function bindUIEvents() {
   el.btnAdminAuth.addEventListener("click", handleAdminAuthClick);
   if (el.btnAdminLogoutAlt) {
     el.btnAdminLogoutAlt.addEventListener("click", handleAdminAuthClick);
+  }
+  if (el.btnAdminUpcoming) el.btnAdminUpcoming.addEventListener("click", openAdminUpcomingModal);
+  if (el.btnCloseAdminUpcomingModal) el.btnCloseAdminUpcomingModal.addEventListener("click", closeAdminUpcomingModal);
+  if (el.adminUpcomingModal) {
+    el.adminUpcomingModal.addEventListener("click", (ev) => {
+      if (ev.target === el.adminUpcomingModal) closeAdminUpcomingModal();
+    });
+  }
+  if (el.tabAdminUpcoming) el.tabAdminUpcoming.addEventListener("click", () => switchAdminUpcomingTab("upcoming"));
+  if (el.tabAdminHistory) el.tabAdminHistory.addEventListener("click", () => switchAdminUpcomingTab("history"));
+  if (el.adminHistoryDays) {
+    el.adminHistoryDays.addEventListener("change", () => {
+      loadAdminHistoryRows(Number(el.adminHistoryDays.value || 14), true);
+    });
+  }
+  if (el.adminUpcomingSearch) {
+    el.adminUpcomingSearch.addEventListener("input", () => {
+      state.adminUpSearch = el.adminUpcomingSearch.value || "";
+      renderAdminUpcomingTable();
+    });
+  }
+  if (el.adminUpcomingFilters) {
+    el.adminUpcomingFilters.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-up-filter]");
+      if (!btn) return;
+      state.adminUpFilter = btn.dataset.upFilter || "all";
+      el.adminUpcomingFilters.querySelectorAll("[data-up-filter]").forEach((b) => {
+        b.classList.toggle("active", b === btn);
+      });
+      renderAdminUpcomingTable();
+    });
+  }
+  if (el.adminUpcomingTableBody) {
+    el.adminUpcomingTableBody.addEventListener("click", (ev) => {
+      const jumpBtn = ev.target.closest("[data-up-jump]");
+      if (jumpBtn) {
+        const dStr = jumpBtn.dataset.upJump;
+        if (dStr) {
+          selectDate(dStr);
+          closeAdminUpcomingModal();
+        }
+        return;
+      }
+      const editBtn = ev.target.closest("[data-up-edit]");
+      if (editBtn) {
+        const [dStr, hStr] = String(editBtn.dataset.upEdit || "").split("|");
+        if (dStr && hStr !== undefined) {
+          closeAdminUpcomingModal();
+          selectDate(dStr);
+          openClosureModal("edit", dStr, Number(hStr));
+        }
+      }
+    });
   }
   if (el.btnAdminMembers) el.btnAdminMembers.addEventListener("click", openAdminMembersModal);
   if (el.btnAdminVouchers) el.btnAdminVouchers.addEventListener("click", openAdminVouchersModal);

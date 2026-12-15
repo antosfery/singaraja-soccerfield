@@ -1,6 +1,78 @@
+const admin = require("firebase-admin");
 const { getDb, setCors, pad2, rebuildManualBundle } = require("./_lib/firebase");
 
 const API_BASE = "https://mybossolution.com/openapi/v2";
+const SINGARAJA_FIELD_ID = "aDhYcTd6d0ZmSzlXRk91azYvZmpDZz09";
+const ADMIN_EMAILS = ["antosfery@gmail.com"];
+
+async function verifyAdminBearer(req) {
+  const m = String(req.headers?.authorization || "").match(/^Bearer\s+(.+)$/i);
+  if (!m) throw Object.assign(new Error("Token Admin diperlukan."), { statusCode: 401 });
+  getDb();
+  const decoded = await admin.auth().verifyIdToken(m[1].trim());
+  if (!ADMIN_EMAILS.includes(String(decoded.email || "").toLowerCase())) {
+    throw Object.assign(new Error("Khusus Admin."), { statusCode: 403 });
+  }
+  return decoded;
+}
+
+function addDaysStr(year, month, day, deltaDays) {
+  const d = new Date(Date.UTC(year, month - 1, day) + deltaDays * 24 * 60 * 60 * 1000);
+  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+}
+
+async function fetchHistoryV2(apiKey, startPeriod, endPeriod, perPage = 100) {
+  const allRows = [];
+  let page = 1;
+  let totalPage = 1;
+  while (page <= totalPage && page <= 5) {
+    const params = new URLSearchParams({
+      start_period: startPeriod,
+      end_period: endPeriod,
+      sport_field_id: SINGARAJA_FIELD_ID,
+      page: String(page),
+      results_per_page: String(perPage)
+    });
+    const resp = await fetch(`${API_BASE}/order/history?${params.toString()}`, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "User-Agent": "GoSportVercelSync/1.0",
+        Accept: "application/json"
+      }
+    });
+    if (resp.status === 404 && page === 1) return [];
+    if (!resp.ok) break;
+    const payload = await resp.json().catch(() => ({}));
+    totalPage = parseInt(payload.total_page || "1", 10) || 1;
+    const rows = Array.isArray(payload.data) ? payload.data : [];
+    for (const item of rows) {
+      if (!String(item.arena || "").toLowerCase().includes("singaraja")) continue;
+      const dStr = String(item.date || "").trim();
+      if (!dStr) continue;
+      const tStr = normalizeHhmm(item.time || "00:00");
+      allRows.push({
+        slot_id: `${dStr}_${tStr}`,
+        date: dStr,
+        time: tStr,
+        fullname: String(item.fullname || "").trim(),
+        handphone: String(item.handphone || "").trim(),
+        status_code: parseInt(item.status_code || "0", 10) || 0,
+        status: String(item.status || "Selesai").trim(),
+        is_using_dp: parseInt(item.is_using_dp || "0", 10) || 0,
+        price: parseInt(item.price || "0", 10) || 0,
+        dp: parseInt(item.dp || "0", 10) || 0,
+        repayment: parseInt(item.repayment || "0", 10) || 0,
+        pin_doorlock: String(item.pin_doorlock || "").trim(),
+        booking_code: String(item.booking_code || "").trim(),
+        source: "gosport_history"
+      });
+    }
+    if (!rows.length) break;
+    page += 1;
+  }
+  return allRows;
+}
 
 function getWitaNowParts() {
   const now = new Date();
@@ -243,6 +315,61 @@ module.exports = async function handler(req, res) {
   if (req.method !== "GET" && req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
   }
+
+  // ADMIN-ONLY: Ambil data Riwayat (sudah lewat) dari GoSport /order/history + payment_orders DOKU
+  if (String(req.query?.action || "").toLowerCase() === "history") {
+    try {
+      await verifyAdminBearer(req);
+      const apiKey = (process.env.GOSPORT_API_KEY || "").trim();
+      const days = Math.max(1, Math.min(90, parseInt(req.query?.days || "14", 10) || 14));
+      const nowWita = getWitaNowParts();
+      const endPeriod = nowWita.dateStr;
+      const startPeriod = addDaysStr(nowWita.year, nowWita.month, nowWita.day, -days);
+
+      const db = getDb();
+      const [gosportHist, ordersSnap] = await Promise.all([
+        apiKey ? fetchHistoryV2(apiKey, startPeriod, endPeriod).catch(() => []) : Promise.resolve([]),
+        db.collection("payment_orders").orderBy("created_at", "desc").limit(120).get().catch(() => null)
+      ]);
+
+      const dokuOrders = [];
+      if (ordersSnap && !ordersSnap.empty) {
+        ordersSnap.forEach((doc) => {
+          const o = doc.data() || {};
+          if (o.date && o.date >= startPeriod) {
+            dokuOrders.push({
+              order_id: doc.id,
+              status: o.status || "",
+              payment_type: o.payment_type || "dp50",
+              payment_method: o.payment_method || "va",
+              doku_channel: o.doku_channel || "",
+              nama: o.nama || "",
+              no_hp: o.no_hp || "",
+              date: o.date || "",
+              slots: o.slots || [],
+              pay_amount: o.pay_amount ?? o.dp_amount ?? 0,
+              remaining_amount: o.remaining_amount || 0,
+              total_amount: o.total_amount || 0,
+              discount_amount: o.discount_amount || 0,
+              promo_label: o.promo_label || "",
+              created_at: o.created_at || ""
+            });
+          }
+        });
+      }
+
+      return res.status(200).json({
+        ok: true,
+        period_start: startPeriod,
+        period_end: endPeriod,
+        gosport_history: gosportHist,
+        doku_orders: dokuOrders
+      });
+    } catch (err) {
+      return res.status(err.statusCode || 500).json({ error: err.message || "Gagal memuat riwayat." });
+    }
+  }
+
   if (!isAuthorized(req)) {
     return res.status(401).json({ error: "Unauthorized: SYNC_SECRET tidak valid." });
   }

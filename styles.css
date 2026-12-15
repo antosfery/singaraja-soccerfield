@@ -2432,6 +2432,141 @@ body.has-booking-bar .fab-wa { bottom: 92px; }
 .pay-member-card strong {
   color: #065f46;
 }
+
+/* Admin Upcoming & Riwayat Modal (GoSport Style) */
+.modal-card-wide {
+  max-width: 980px;
+  width: 96vw;
+}
+.up-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+}
+.up-kpi {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.up-kpi span { font-size: 0.7rem; color: #64748b; font-weight: 700; }
+.up-kpi strong { font-size: 1.05rem; font-weight: 900; color: #0f172a; }
+.up-kpi.kpi-green strong { color: #059669; }
+.up-kpi.kpi-amber strong { color: #d97706; }
+.up-kpi.kpi-blue strong { color: #0284c7; }
+.up-toolbar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.up-toolbar input[type="search"] {
+  flex: 1 1 240px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1.5px solid #cbd5e1;
+  font-size: 0.84rem;
+}
+.up-toolbar select {
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1.5px solid #cbd5e1;
+  font-size: 0.82rem;
+  font-weight: 700;
+  background: #ffffff;
+}
+.up-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.up-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+}
+.up-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  min-width: 680px;
+}
+.up-table thead th {
+  text-align: left;
+  background: #0f172a;
+  color: #f8fafc;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  padding: 10px 11px;
+  white-space: nowrap;
+}
+.up-table tbody td {
+  padding: 10px 11px;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: top;
+  color: #0f172a;
+}
+.up-table tbody tr:hover { background: #f8fafc; }
+.up-date-main { font-weight: 800; color: #0f172a; white-space: nowrap; }
+.up-time-pill {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #e0f2fe;
+  color: #0369a1;
+  font-weight: 800;
+  font-size: 0.74rem;
+}
+.up-pay-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.up-pay-lunas { background: #dcfce7; color: #166534; }
+.up-pay-dp { background: #fef3c7; color: #92400e; }
+.up-pay-pending { background: #ffedd5; color: #c2410c; }
+.up-pay-special { background: #e0e7ff; color: #3730a3; }
+.up-pay-manual { background: #f1f5f9; color: #334155; }
+.up-src-tag {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  background: #f1f5f9;
+  color: #475569;
+  margin-bottom: 3px;
+}
+.up-src-doku { background: #dbeafe; color: #1d4ed8; }
+.up-src-gosport { background: #fee2e2; color: #b91c1c; }
+.up-sub-text { font-size: 0.73rem; color: #475569; line-height: 1.35; }
+.up-actions-cell { display: flex; flex-direction: column; gap: 5px; }
+.up-mini-btn {
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.up-mini-btn:hover { background: #f1f5f9; }
+.up-mini-btn.is-wa { border-color: #86efac; background: #f0fdf4; color: #15803d; }
 .pay-method-sub {
   font-size: 0.72rem;
   color: #475569;
