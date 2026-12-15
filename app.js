@@ -381,6 +381,8 @@ const el = {
   paymentModal: document.getElementById("paymentModal"),
   btnClosePaymentModal: document.getElementById("btnClosePaymentModal"),
   paymentStepForm: document.getElementById("paymentStepForm"),
+  payTypeGrid: document.getElementById("payTypeGrid"),
+  payTypeNotice: document.getElementById("payTypeNotice"),
   payMethodGrid: document.getElementById("payMethodGrid"),
   payMethodNotice: document.getElementById("payMethodNotice"),
   paySummaryBox: document.getElementById("paySummaryBox"),
@@ -407,6 +409,7 @@ const el = {
   btnBackPayForm: document.getElementById("btnBackPayForm"),
   btnCheckPayStatus: document.getElementById("btnCheckPayStatus"),
   paymentStepSuccess: document.getElementById("paymentStepSuccess"),
+  paySuccessTitle: document.getElementById("paySuccessTitle"),
   paySuccessDesc: document.getElementById("paySuccessDesc"),
   payReceiptDetails: document.getElementById("payReceiptDetails"),
   btnDonePayment: document.getElementById("btnDonePayment"),
@@ -1515,6 +1518,11 @@ function renderCartModalBody() {
 
   el.btnConfirmSpecialBook.classList.toggle("hidden", !isSpec);
   el.btnConfirmOnlineDp.classList.toggle("hidden", !showOnlinePay || isSpec);
+  if (el.btnConfirmOnlineDp) {
+    el.btnConfirmOnlineDp.textContent = promoCalc.discountAmount > 0
+      ? `💳 Bayar Lunas Online (${formatRp(promoCalc.finalTotal)})`
+      : "💳 Bayar Online (DP 50% / Lunas)";
+  }
   el.btnConfirmWaBook.textContent = isSpec
     ? "💬 Atau Booking via WhatsApp"
     : "💬 Konfirmasi & Kirim ke WhatsApp Admin";
@@ -1603,9 +1611,15 @@ function getSelectedPaymentMethod() {
   return checked?.value === "qris" ? "qris" : "va";
 }
 
-function calcAdminFeeClient(dpAmount, method = "va") {
+function getSelectedPaymentType(hasDiscount = false) {
+  if (hasDiscount) return "full";
+  const checked = el.payTypeGrid?.querySelector('input[name="payType"]:checked');
+  return checked?.value === "full" ? "full" : "dp50";
+}
+
+function calcAdminFeeClient(payAmount, method = "va") {
   if (method === "qris") {
-    return Math.max(1000, Math.ceil((Number(dpAmount || 0) * 0.008) / 100) * 100);
+    return Math.max(1000, Math.ceil((Number(payAmount || 0) * 0.008) / 100) * 100);
   }
   return 5000;
 }
@@ -1631,30 +1645,76 @@ function formatSlotsCompact(slots) {
     .join(" • ");
 }
 
+function syncPayTypeUI(hasDiscount) {
+  if (!el.payTypeGrid) return;
+  const dpCard = el.payTypeGrid.querySelector('[data-pay-type="dp50"]');
+  const fullCard = el.payTypeGrid.querySelector('[data-pay-type="full"]');
+  const dpRadio = el.payTypeGrid.querySelector('input[name="payType"][value="dp50"]');
+  const fullRadio = el.payTypeGrid.querySelector('input[name="payType"][value="full"]');
+
+  if (hasDiscount) {
+    if (fullRadio) fullRadio.checked = true;
+    if (dpCard) {
+      dpCard.classList.remove("is-active");
+      dpCard.classList.add("is-soon");
+    }
+    if (fullCard) fullCard.classList.add("is-active");
+    if (el.payTypeNotice) {
+      el.payTypeNotice.textContent = "🎟️ Transaksi dengan promo/diskon otomatis menggunakan pembayaran Lunas (100%).";
+      el.payTypeNotice.classList.remove("hidden");
+    }
+  } else {
+    if (dpCard) dpCard.classList.remove("is-soon");
+    const chosen = getSelectedPaymentType(false);
+    if (dpCard) dpCard.classList.toggle("is-active", chosen === "dp50");
+    if (fullCard) fullCard.classList.toggle("is-active", chosen === "full");
+    if (el.payTypeNotice) {
+      el.payTypeNotice.classList.add("hidden");
+      el.payTypeNotice.textContent = "";
+    }
+  }
+}
+
 function renderPaySummaryBox() {
   const slots = getPendingPaymentSlots();
   if (!slots.length) return;
-  const total = slots.reduce((sum, s) => sum + getHourlyRegulerRate(s.hour, s.date), 0);
-  const dp = Math.round(total * ((APP_CONFIG.pricing?.dpPercent || 50) / 100));
-  const remaining = total - dp;
+  const subtotal = slots.reduce((sum, s) => sum + getHourlyRegulerRate(s.hour, s.date), 0);
+  const promoCalc = computeAppliedPromo(subtotal);
+  const hasDiscount = promoCalc.discountAmount > 0;
+  const finalTotal = promoCalc.finalTotal;
+
+  syncPayTypeUI(hasDiscount);
+  const payType = getSelectedPaymentType(hasDiscount);
+  const payAmount = payType === "full" ? finalTotal : Math.round(finalTotal * ((APP_CONFIG.pricing?.dpPercent || 50) / 100));
+  const remaining = Math.max(0, finalTotal - payAmount);
   const method = getSelectedPaymentMethod();
-  const adminFee = calcAdminFeeClient(dp, method);
-  const gross = dp + adminFee;
+  const adminFee = calcAdminFeeClient(payAmount, method);
+  const gross = payAmount + adminFee;
   const methodText = method === "qris" ? "QRIS (0,8%)" : "Virtual Account (Flat)";
+  const typeRowLabel = payType === "full" ? "Bayar Lunas (100%)" : "DP 50% Lapangan";
+
+  const promoRows = hasDiscount
+    ? `
+      <div class="pay-summary-row"><span>Harga Normal</span><span>${formatRp(subtotal)}</span></div>
+      <div class="pay-summary-row" style="color:#059669;font-weight:700;"><span>Promo (${escapeHtml(promoCalc.waLabel)})</span><span>-${formatRp(promoCalc.discountAmount)}</span></div>
+      <div class="pay-summary-row"><span>Total Setelah Diskon</span><strong>${formatRp(finalTotal)}</strong></div>
+    `
+    : `<div class="pay-summary-row"><span>Total Sewa Lapangan</span><strong>${formatRp(subtotal)}</strong></div>`;
 
   el.paySummaryBox.innerHTML = `
     <div class="pay-summary-row"><span>Jadwal (${slots.length} slot)</span><strong>${escapeHtml(formatSlotsCompact(slots))}</strong></div>
-    <div class="pay-summary-row"><span>Total Sewa Lapangan</span><strong>${formatRp(total)}</strong></div>
-    <div class="pay-summary-row"><span>Sisa Pelunasan di Lokasi</span><span>${formatRp(remaining)}</span></div>
-    <div class="pay-summary-row"><span>DP 50% Lapangan</span><strong>${formatRp(dp)}</strong></div>
+    ${promoRows}
+    <div class="pay-summary-row"><span>Sisa Pelunasan di Lokasi</span><span>${remaining > 0 ? formatRp(remaining) : "Rp 0 (Lunas)"}</span></div>
+    <div class="pay-summary-row"><span>${typeRowLabel}</span><strong>${formatRp(payAmount)}</strong></div>
     <div class="pay-summary-row"><span>Biaya Layanan (${methodText})</span><strong>${formatRp(adminFee)}</strong></div>
     <div class="pay-summary-row pay-summary-dp"><span>Total Bayar Sekarang</span><span>${formatRp(gross)}</span></div>
   `;
 
   if (el.btnCreatePayment) {
+    const modePrefix = payType === "full" ? "Bayar Lunas" : "Bayar DP 50%";
     el.btnCreatePayment.textContent = method === "qris"
-      ? `Bayar ${formatRp(gross)} via QRIS ↗`
-      : `Bayar ${formatRp(gross)} via Virtual Account ↗`;
+      ? `${modePrefix} ${formatRp(gross)} via QRIS ↗`
+      : `${modePrefix} ${formatRp(gross)} via Virtual Account ↗`;
   }
 }
 
@@ -1726,29 +1786,38 @@ function showPaymentSuccessView(order) {
     : (order.hours || []).map((h) => ({ date: order.date, hour: h }));
   const jadwalSummary = formatSlotsCompact(slots);
   const methodLabel = order.payment_method === "qris" ? "DOKU QRIS" : "DOKU Virtual Account";
+  const isFull = order.payment_type === "full" || Number(order.remaining_amount || 0) === 0;
+  const paidAmt = order.pay_amount ?? order.dp_amount ?? 0;
+
+  if (el.paySuccessTitle) {
+    el.paySuccessTitle.textContent = isFull ? "Pembayaran Lunas 100% Berhasil!" : "Pembayaran DP 50% Berhasil!";
+  }
 
   el.payReceiptDetails.innerHTML = `
     <div><strong>Order ID:</strong> ${escapeHtml(order.order_id)}</div>
-    <div><strong>Metode:</strong> ${escapeHtml(methodLabel)}</div>
+    <div><strong>Status:</strong> ${isFull ? "LUNAS 100%" : "DP 50% Lunas"} (${escapeHtml(methodLabel)})</div>
     <div><strong>Nama:</strong> ${escapeHtml(order.nama || "-")}</div>
     <div><strong>No HP:</strong> ${escapeHtml(order.no_hp || "-")}</div>
     <div><strong>Jadwal:</strong> ${escapeHtml(jadwalSummary)}</div>
-    <div><strong>DP 50% Lunas:</strong> ${formatRp(order.dp_amount)}${order.admin_fee ? ` (+ Admin ${formatRp(order.admin_fee)})` : ""}</div>
-    <div><strong>Sisa di Lokasi:</strong> ${formatRp(order.remaining_amount)}</div>
+    ${order.promo_label ? `<div><strong>Promo:</strong> ${escapeHtml(order.promo_label)}${order.discount_amount ? ` (-${formatRp(order.discount_amount)})` : ""}</div>` : ""}
+    <div><strong>${isFull ? "Total Lunas:" : "DP 50% Lunas:"}</strong> ${formatRp(paidAmt)}${order.admin_fee ? ` (+ Admin ${formatRp(order.admin_fee)})` : ""}</div>
+    <div><strong>Sisa di Lokasi:</strong> ${isFull ? "Rp 0 (Lunas)" : formatRp(order.remaining_amount)}</div>
   `;
 
   const waMsg =
-    `Halo Admin ${APP_CONFIG.arenaName}, saya sudah bayar DP 50% online via ${methodLabel}:\n` +
+    `Halo Admin ${APP_CONFIG.arenaName}, saya sudah bayar ${isFull ? "LUNAS 100%" : "DP 50%"} online via ${methodLabel}:\n` +
     `- Order ID: ${order.order_id}\n` +
     `- Nama: ${order.nama || "-"}\n` +
     `- No HP: ${order.no_hp || "-"}\n` +
     `- Jadwal: ${jadwalSummary}\n` +
-    `- DP 50%: ${formatRp(order.dp_amount)} (Sisa di lokasi ${formatRp(order.remaining_amount)})\n` +
+    (order.promo_label ? `- Promo: ${order.promo_label} (-${formatRp(order.discount_amount || 0)})\n` : "") +
+    `- Dibayar: ${formatRp(paidAmt)} (${isFull ? "LUNAS" : `Sisa di lokasi ${formatRp(order.remaining_amount)}`})\n` +
     `Terima kasih!`;
   el.btnSendReceiptWa.href = buildWaUrl(APP_CONFIG.bookingWaNumber, waMsg);
 
   state.bookingCart.clear();
   state.customerSelectedHours.clear();
+  state.appliedPromo = null;
   renderAll();
   showPaymentStep("success");
 }
@@ -1787,12 +1856,21 @@ async function handleCreatePayment(ev) {
     return;
   }
 
-  const total = slots.reduce((sum, s) => sum + getHourlyRegulerRate(s.hour, s.date), 0);
-  const dp = Math.round(total * ((APP_CONFIG.pricing?.dpPercent || 50) / 100));
-  const remaining = total - dp;
-  const adminFee = calcAdminFeeClient(dp, paymentMethod);
-  const gross = dp + adminFee;
+  const subtotal = slots.reduce((sum, s) => sum + getHourlyRegulerRate(s.hour, s.date), 0);
+  const promoCalc = computeAppliedPromo(subtotal);
+  const hasDiscount = promoCalc.discountAmount > 0;
+  const finalTotal = promoCalc.finalTotal;
+  const paymentType = getSelectedPaymentType(hasDiscount);
+  const payAmount = paymentType === "full" ? finalTotal : Math.round(finalTotal * ((APP_CONFIG.pricing?.dpPercent || 50) / 100));
+  const remaining = Math.max(0, finalTotal - payAmount);
+  const adminFee = calcAdminFeeClient(payAmount, paymentMethod);
+  const gross = payAmount + adminFee;
   const apiBase = getPaymentApiBase();
+
+  const p = state.appliedPromo;
+  const voucherCode = p && p.kind === "voucher" ? p.code : "";
+  const loyaltyPhone = p && p.kind === "loyalty" ? p.loyaltyPhone : "";
+  const loyaltyPin = p && p.kind === "loyalty" ? (p.loyaltyPin || "") : "";
 
   el.btnCreatePayment.disabled = true;
   el.btnCreatePayment.textContent = "Menghubungkan ke DOKU...";
@@ -1808,7 +1886,11 @@ async function handleCreatePayment(ev) {
           slots: slots.map((s) => ({ date: s.date, hour: s.hour })),
           nama,
           no_hp: noHp,
-          payment_method: paymentMethod
+          payment_method: paymentMethod,
+          payment_type: paymentType,
+          voucher_code: voucherCode,
+          loyalty_phone: loyaltyPhone,
+          loyalty_pin: loyaltyPin
         })
       });
       const data = await resp.json().catch(() => ({}));
@@ -1831,13 +1913,18 @@ async function handleCreatePayment(ev) {
         gateway: "doku",
         status: "pending",
         payment_method: paymentMethod,
+        payment_type: paymentType,
         date: slots[0].date,
         hours: slots.map((s) => s.hour),
         slots,
         nama,
         no_hp: noHp,
-        total_amount: total,
-        dp_amount: dp,
+        subtotal_amount: subtotal,
+        discount_amount: promoCalc.discountAmount,
+        promo_label: promoCalc.waLabel,
+        total_amount: finalTotal,
+        dp_amount: payAmount,
+        pay_amount: payAmount,
         admin_fee: adminFee,
         gross_amount: gross,
         remaining_amount: remaining,
@@ -1851,10 +1938,12 @@ async function handleCreatePayment(ev) {
 
     state.activePaymentOrder = order;
     const methodLabel = order.payment_method === "qris" ? "QRIS" : "Virtual Account";
+    const typeLabel = order.payment_type === "full" ? "Bayar Lunas" : "DP 50%";
+    const paidNominal = order.pay_amount ?? order.dp_amount ?? payAmount;
     el.payOrderId.textContent = `Order: ${order.order_id}`;
-    el.payDpNominal.textContent = formatRp(order.gross_amount || order.dp_amount);
+    el.payDpNominal.textContent = formatRp(order.gross_amount || paidNominal);
     el.payOrderDetail.textContent =
-      `DP 50% ${formatRp(order.dp_amount)} + Admin ${formatRp(order.admin_fee || 0)} (${methodLabel}) • ${formatSlotsCompact(order.slots || slots)}`;
+      `${typeLabel} ${formatRp(paidNominal)} + Admin ${formatRp(order.admin_fee || 0)} (${methodLabel}) • ${formatSlotsCompact(order.slots || slots)}`;
 
     el.payModeBadge.textContent = order.is_sandbox
       ? "🧪 DOKU SANDBOX / UJI COBA"
@@ -3298,7 +3387,8 @@ function handleClaimLoyaltyToCart() {
     code: "LOYALTY10",
     label: `Diskon ${card.reward_discount_percent || 10}% Kartu Stempel`,
     discountPercent: card.reward_discount_percent || 10,
-    loyaltyPhone: card.phone
+    loyaltyPhone: card.phone,
+    loyaltyPin: (el.loyaltyPinInput?.value || "").trim()
   };
   closeLoyaltyModal();
   if (state.bookingCart.size > 0) {
@@ -5051,6 +5141,18 @@ function bindUIEvents() {
       if (!items.length) return;
       closeCartModal();
       openPaymentModal();
+    });
+  }
+  if (el.payTypeGrid) {
+    el.payTypeGrid.addEventListener("change", () => {
+      const slots = getPendingPaymentSlots();
+      const subtotal = slots.reduce((sum, s) => sum + getHourlyRegulerRate(s.hour, s.date), 0);
+      const promoCalc = computeAppliedPromo(subtotal);
+      if (promoCalc.discountAmount > 0) {
+        syncPayTypeUI(true);
+        showToast("Transaksi dengan promo/diskon otomatis menggunakan Bayar Lunas (100%).");
+      }
+      renderPaySummaryBox();
     });
   }
   if (el.payMethodGrid) {

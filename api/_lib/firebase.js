@@ -257,6 +257,16 @@ async function finalizeOrderPaid(db, orderId, orderData, gatewayPayload = {}) {
     gatewayPayload?.channel?.name ||
     (orderData.payment_method === "qris" ? "DOKU QRIS" : "DOKU Virtual Account");
 
+  const isFull = orderData.payment_type === "full" || Number(orderData.remaining_amount || 0) === 0;
+  const payAmt = Number(orderData.pay_amount ?? orderData.dp_amount ?? 0);
+  const remAmt = Number(orderData.remaining_amount || 0);
+  const promoNote = orderData.promo_label
+    ? ` | Promo: ${orderData.promo_label} (-${formatRp(orderData.discount_amount || 0)})`
+    : "";
+  const ketText = isFull
+    ? `LUNAS ${channelLabel} (${formatRp(payAmt)})${promoNote} | Order ${orderId}`
+    : `DP 50% ${channelLabel} (${formatRp(payAmt)}) | Sisa ${formatRp(remAmt)}${promoNote} | Order ${orderId}`;
+
   for (const s of slots) {
     const manRef = db.collection("manual_closures").doc(s.slot_id);
     batch.set(manRef, {
@@ -266,16 +276,20 @@ async function finalizeOrderPaid(db, orderId, orderData, gatewayPayload = {}) {
       public_label: "Booked",
       nama_booking: orderData.nama || "Pelanggan Online",
       no_wa: orderData.no_hp || "",
-      keterangan: `DP 50% ${channelLabel} (${formatRp(orderData.dp_amount)}) | Sisa ${formatRp(orderData.remaining_amount)} | Order ${orderId}`,
+      keterangan: ketText,
       aktivitas: "Singaraja Soccerfield - Mini Soccer",
       gosport_status: "pending_gosport",
-      payment_status: "dp_paid",
+      payment_status: isFull ? "full_paid" : "dp_paid",
+      payment_type: isFull ? "full" : "dp50",
       payment_gateway: "doku",
       payment_channel: channelLabel,
       payment_order_id: orderId,
-      dp_amount: orderData.dp_amount,
+      dp_amount: payAmt,
+      pay_amount: payAmt,
+      discount_amount: Number(orderData.discount_amount || 0),
+      promo_label: orderData.promo_label || "",
       admin_fee: orderData.admin_fee || 0,
-      gross_amount: orderData.gross_amount || orderData.dp_amount,
+      gross_amount: orderData.gross_amount || payAmt,
       total_amount: orderData.total_amount,
       updated_at: nowIso,
       updated_by: "doku_webhook"
@@ -292,6 +306,24 @@ async function finalizeOrderPaid(db, orderId, orderData, gatewayPayload = {}) {
     doku_channel: channelLabel,
     updated_at: nowIso
   }, { merge: true });
+
+  // Catat pemakaian voucher / reward kartu stempel (1x saat lunas)
+  if (orderData.voucher_code && !orderData.promo_redeemed) {
+    const vRef = db.collection("vouchers").doc(String(orderData.voucher_code).toUpperCase());
+    batch.set(vRef, {
+      used_count: admin.firestore.FieldValue.increment(1),
+      updated_at: nowIso
+    }, { merge: true });
+    batch.set(db.collection("payment_orders").doc(orderId), { promo_redeemed: true }, { merge: true });
+  } else if (orderData.loyalty_phone && !orderData.promo_redeemed) {
+    const lRef = db.collection("loyalty_cards").doc(String(orderData.loyalty_phone));
+    batch.set(lRef, {
+      rewards_available: admin.firestore.FieldValue.increment(-1),
+      rewards_redeemed: admin.firestore.FieldValue.increment(1),
+      updated_at: nowIso
+    }, { merge: true });
+    batch.set(db.collection("payment_orders").doc(orderId), { promo_redeemed: true }, { merge: true });
+  }
 
   await batch.commit();
   try { await rebuildManualBundle(db); } catch (e) { console.warn("rebuildManualBundle:", e.message); }

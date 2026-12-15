@@ -152,7 +152,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261215m" />
+  <link rel="stylesheet" href="./styles.css?v=20261215n" />
 </head>
 <body class="header-over-hero">
   <!-- ========================================================================
@@ -983,7 +983,7 @@
             ⚡ Konfirmasi &amp; Kunci Jadwal (Tanpa DP)
           </button>
           <button id="btnConfirmOnlineDp" class="btn btn-pay-dp btn-block hidden" type="button">
-            💳 Bayar DP 50% Online (Virtual Account)
+            💳 Bayar Online (DP 50% / Lunas)
           </button>
           <button id="btnConfirmWaBook" class="btn btn-wa btn-block" type="button">
             💬 Konfirmasi &amp; Booking via WhatsApp
@@ -1034,12 +1034,35 @@
   <div id="paymentModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="paymentModalTitle">
     <div class="modal-card">
       <div class="modal-header">
-        <h3 id="paymentModalTitle">Booking &amp; Bayar DP 50%</h3>
+        <h3 id="paymentModalTitle">Booking &amp; Pembayaran Online</h3>
         <button class="btn-icon" id="btnClosePaymentModal" type="button" aria-label="Tutup">✕</button>
       </div>
 
-      <!-- STEP 1: Form Simpel (Pilih Metode VA Utama / QRIS + Nama & No HP) -->
+      <!-- STEP 1: Form Simpel (Jenis Bayar DP 50% / Lunas + Metode VA/QRIS + Nama & No HP) -->
       <form id="paymentStepForm" class="modal-body">
+        <div class="form-row">
+          <span class="field-label">Pilih Jenis Pembayaran *</span>
+          <div class="pay-method-grid" id="payTypeGrid">
+            <label class="pay-method-card is-active" data-pay-type="dp50">
+              <input type="radio" name="payType" value="dp50" checked />
+              <div class="pay-method-head">
+                <strong>💸 DP 50%</strong>
+                <span class="pay-method-badge badge-alt">Fleksibel</span>
+              </div>
+              <span class="pay-method-sub">Bayar 50% sekarang, sisa 50% di lapangan</span>
+            </label>
+            <label class="pay-method-card" data-pay-type="full">
+              <input type="radio" name="payType" value="full" />
+              <div class="pay-method-head">
+                <strong>✅ Bayar Lunas</strong>
+                <span class="pay-method-badge">100%</span>
+              </div>
+              <span class="pay-method-sub">Langsung lunas tanpa sisa bayar di lokasi</span>
+            </label>
+          </div>
+          <div id="payTypeNotice" class="alert alert-info hidden" style="margin-top:8px;"></div>
+        </div>
+
         <div class="form-row">
           <span class="field-label">Pilih Metode Pembayaran *</span>
           <div class="pay-method-grid" id="payMethodGrid">
@@ -1120,11 +1143,11 @@
         </div>
       </div>
 
-      <!-- STEP 3: Pembayaran DP 50% Berhasil -->
+      <!-- STEP 3: Pembayaran Online Berhasil -->
       <div id="paymentStepSuccess" class="modal-body hidden">
         <div class="pay-success-box">
           <div class="pay-success-icon">✓</div>
-          <h4>Pembayaran DP 50% Berhasil!</h4>
+          <h4 id="paySuccessTitle">Pembayaran Berhasil!</h4>
           <p id="paySuccessDesc">Jadwal Anda sudah otomatis terkunci di kalender Singaraja Soccerfield.</p>
           <div id="payReceiptDetails" class="pay-receipt"></div>
         </div>
@@ -1870,6 +1893,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261215m"></script>
+  <script type="module" src="./app.js?v=20261215n"></script>
 </body>
 </html>

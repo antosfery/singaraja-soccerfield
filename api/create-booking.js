@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const {
   getDb,
   isProductionDoku,
@@ -42,6 +43,93 @@ function normalizePhoneForDoku(raw) {
   return digits.slice(0, 15);
 }
 
+function normalizePhoneLocal(raw) {
+  const d = String(raw || "").replace(/\D/g, "");
+  if (!d) return "";
+  if (d.startsWith("62")) return "0" + d.slice(2);
+  if (d.startsWith("8")) return "0" + d;
+  return d;
+}
+
+function hashLoyaltyPin(phone, pin) {
+  return crypto.createHash("sha256").update(`ssf-loyalty:${phone}:${String(pin).trim()}`).digest("hex");
+}
+
+function getTodayWitaStr() {
+  const now = new Date(Date.now() + 8 * 60 * 60 * 1000);
+  return `${now.getUTCFullYear()}-${pad2(now.getUTCMonth() + 1)}-${pad2(now.getUTCDate())}`;
+}
+
+async function resolveServerPromo(db, subtotal, body) {
+  const voucherCode = String(body.voucher_code || "").trim().toUpperCase().replace(/\s+/g, "");
+  const loyaltyPhone = normalizePhoneLocal(body.loyalty_phone || "");
+  const loyaltyPin = String(body.loyalty_pin || "").trim();
+
+  if (voucherCode) {
+    const snap = await db.collection("vouchers").doc(voucherCode).get();
+    if (!snap.exists) {
+      throw Object.assign(new Error(`Kode promo "${voucherCode}" tidak ditemukan.`), { statusCode: 400 });
+    }
+    const v = snap.data() || {};
+    if (!v.active) {
+      throw Object.assign(new Error(`Voucher "${voucherCode}" sedang tidak aktif.`), { statusCode: 400 });
+    }
+    const today = getTodayWitaStr();
+    if (v.valid_until && v.valid_until < today) {
+      throw Object.assign(new Error(`Voucher "${voucherCode}" sudah kedaluwarsa.`), { statusCode: 400 });
+    }
+    if (Number(v.max_uses || 0) > 0 && Number(v.used_count || 0) >= Number(v.max_uses)) {
+      throw Object.assign(new Error(`Kuota voucher "${voucherCode}" sudah habis.`), { statusCode: 400 });
+    }
+    if (Number(v.min_spend || 0) > 0 && subtotal < Number(v.min_spend)) {
+      throw Object.assign(new Error(`Minimal transaksi voucher ini Rp ${Number(v.min_spend).toLocaleString("id-ID")}.`), { statusCode: 400 });
+    }
+
+    let discountAmount = 0;
+    let promoLabel = `Voucher ${voucherCode}`;
+    if (v.type === "percent") {
+      const pct = Math.max(0, Math.min(100, Number(v.value || 0)));
+      discountAmount = Math.round((subtotal * pct) / 100);
+      if (Number(v.max_discount || 0) > 0 && discountAmount > Number(v.max_discount)) {
+        discountAmount = Number(v.max_discount);
+      }
+      discountAmount = Math.min(subtotal, discountAmount);
+      promoLabel = `${voucherCode} (Diskon ${pct}%)`;
+    } else if (v.type === "fixed") {
+      discountAmount = Math.min(subtotal, Math.max(0, Number(v.value || 0)));
+      promoLabel = `${voucherCode} (Potongan Rp ${discountAmount.toLocaleString("id-ID")})`;
+    } else {
+      promoLabel = `${voucherCode} (${v.custom_benefit || v.title || "Promo"})`;
+    }
+
+    return { discountAmount, promoLabel, voucherCode, loyaltyPhone: "" };
+  }
+
+  if (loyaltyPhone && loyaltyPin) {
+    const snap = await db.collection("loyalty_cards").doc(loyaltyPhone).get();
+    if (!snap.exists) {
+      throw Object.assign(new Error("Kartu Stempel tidak ditemukan."), { statusCode: 400 });
+    }
+    const card = snap.data() || {};
+    if (card.pin_hash !== hashLoyaltyPin(loyaltyPhone, loyaltyPin)) {
+      throw Object.assign(new Error("PIN Kartu Stempel tidak cocok."), { statusCode: 400 });
+    }
+    if (Number(card.rewards_available || 0) < 1) {
+      throw Object.assign(new Error("Reward diskon Kartu Stempel belum tersedia."), { statusCode: 400 });
+    }
+    const pct = Math.max(0, Math.min(100, Number(card.reward_discount_percent || 10)));
+    const discountAmount = Math.min(subtotal, Math.round((subtotal * pct) / 100));
+    return {
+      discountAmount,
+      promoLabel: `Kartu Stempel Diskon ${pct}%`,
+      voucherCode: "",
+      loyaltyPhone
+    };
+  }
+
+  return { discountAmount: 0, promoLabel: "", voucherCode: "", loyaltyPhone: "" };
+}
+
 module.exports = async function handler(req, res) {
   setCors(res);
   if (req.method === "OPTIONS") return res.status(200).end();
@@ -52,6 +140,7 @@ module.exports = async function handler(req, res) {
     const nama = String(body.nama || "").trim();
     const noHp = String(body.no_hp || "").replace(/[^\d+]/g, "").trim();
     const paymentMethod = String(body.payment_method || "va").toLowerCase() === "qris" ? "qris" : "va";
+    const requestedType = String(body.payment_type || "dp50").toLowerCase() === "full" ? "full" : "dp50";
 
     // Dukung multi-tanggal `slots: [{ date, hour }]` maupun format lama `{ date, hours: [...] }`
     let rawSlots = [];
@@ -86,6 +175,31 @@ module.exports = async function handler(req, res) {
     }
 
     const db = getDb();
+    const { totalAmount: subtotalAmount } = calculateSlotsPricing(slots);
+
+    // Validasi diskon / voucher / kartu stempel secara otoritatif di server
+    const promo = await resolveServerPromo(db, subtotalAmount, body);
+    const finalTotalAmount = Math.max(0, subtotalAmount - promo.discountAmount);
+
+    // ATURAN: Jika memakai diskon/potongan harga -> WAJIB otomatis Bayar Lunas 100%!
+    const paymentType = promo.discountAmount > 0 ? "full" : requestedType;
+    const payAmount = paymentType === "full" ? finalTotalAmount : Math.round(finalTotalAmount * 0.5);
+    const remainingAmount = Math.max(0, finalTotalAmount - payAmount);
+
+    if (payAmount < 1000) {
+      return res.status(400).json({
+        error: "Nominal pembayaran setelah diskon kurang dari Rp 1.000. Silakan konfirmasi via WhatsApp Admin."
+      });
+    }
+
+    const adminFee = calculateAdminFee(payAmount, paymentMethod);
+    const grossAmount = payAmount + adminFee;
+    if (paymentMethod === "va" && grossAmount < 10000) {
+      return res.status(400).json({
+        error: `Minimal pembayaran Virtual Account DOKU adalah Rp 10.000 (total saat ini Rp ${grossAmount.toLocaleString("id-ID")}).`
+      });
+    }
+
     const nowMs = Date.now();
     const expiryMinutes = 15;
     const expiresAtMs = nowMs + expiryMinutes * 60 * 1000;
@@ -93,10 +207,6 @@ module.exports = async function handler(req, res) {
     const rand = Math.floor(1000 + Math.random() * 9000);
     const firstSlot = slots[0];
     const orderId = `SSF-${firstSlot.date.replace(/-/g, "")}-${pad2(firstSlot.hour)}00-${rand}`;
-
-    const { totalAmount, dpAmount, remainingAmount } = calculateSlotsPricing(slots);
-    const adminFee = calculateAdminFee(dpAmount, paymentMethod);
-    const grossAmount = dpAmount + adminFee;
 
     // 1) Kunci slot secara ATOMIK (anti-bentrok terhadap GoSport Upcoming, Tutup Manual, & Hold pelanggan lain)
     await db.runTransaction(async (tx) => {
@@ -144,7 +254,9 @@ module.exports = async function handler(req, res) {
     // 2) Buat transaksi di DOKU Checkout API v1 (POST /checkout/v1/payment)
     const siteOrigin = (process.env.PUBLIC_SITE_URL || "https://singarajasoccerfield.my.id").replace(/\/+$/, "");
     const methodLabel = paymentMethod === "qris" ? "QRIS" : "Virtual Account";
-    const slotSummary = slots.map((s) => `${s.date} ${s.time}`).join(", ").slice(0, 70);
+    const typeLabel = paymentType === "full" ? "Bayar Lunas" : "DP 50%";
+    const slotSummary = slots.map((s) => `${s.date} ${s.time}`).join(", ").slice(0, 60);
+    const promoShort = promo.voucherCode ? ` [${promo.voucherCode}]` : (promo.loyaltyPhone ? " [Stempel]" : "");
     const dokuPhone = normalizePhoneForDoku(noHp);
     const safeEmail = `${dokuPhone}@booking.singarajasoccerfield.my.id`;
 
@@ -160,10 +272,10 @@ module.exports = async function handler(req, res) {
           disable_retry_payment: false,
           line_items: [
             {
-              id: `DP50-${firstSlot.date}`,
-              name: `DP 50% Mini Soccer (${slotSummary})`.slice(0, 95),
+              id: `${paymentType === "full" ? "LUNAS" : "DP50"}-${firstSlot.date}`,
+              name: `${typeLabel} Mini Soccer (${slotSummary})${promoShort}`.slice(0, 95),
               quantity: 1,
-              price: dpAmount
+              price: payAmount
             },
             {
               id: `FEE-${paymentMethod.toUpperCase()}`,
@@ -203,7 +315,6 @@ module.exports = async function handler(req, res) {
     };
 
     let { resp: dokuResp, json: dokuData } = await callDokuCheckout(true);
-    // Fallback aman jika salah satu bank VA belum diaktifkan di Dashboard DOKU
     if (!dokuResp.ok && dokuResp.status >= 400 && dokuResp.status < 500) {
       const errStr = JSON.stringify(dokuData || "").toLowerCase();
       if (errStr.includes("payment_method") || errStr.includes("channel") || errStr.includes("not enabled") || errStr.includes("invalid")) {
@@ -234,13 +345,20 @@ module.exports = async function handler(req, res) {
       gateway: "doku",
       status: "pending",
       payment_method: paymentMethod,
+      payment_type: paymentType,
       date: firstSlot.date,
       hours: slots.map((s) => s.hour),
       slots,
       nama,
       no_hp: noHp,
-      total_amount: totalAmount,
-      dp_amount: dpAmount,
+      subtotal_amount: subtotalAmount,
+      discount_amount: promo.discountAmount,
+      promo_label: promo.promoLabel,
+      voucher_code: promo.voucherCode,
+      loyalty_phone: promo.loyaltyPhone,
+      total_amount: finalTotalAmount,
+      dp_amount: payAmount,
+      pay_amount: payAmount,
       admin_fee: adminFee,
       gross_amount: grossAmount,
       remaining_amount: remainingAmount,
@@ -257,11 +375,16 @@ module.exports = async function handler(req, res) {
       gateway: "doku",
       status: "pending",
       payment_method: paymentMethod,
+      payment_type: paymentType,
       date: firstSlot.date,
       hours: slots.map((s) => s.hour),
       slots,
-      total_amount: totalAmount,
-      dp_amount: dpAmount,
+      subtotal_amount: subtotalAmount,
+      discount_amount: promo.discountAmount,
+      promo_label: promo.promoLabel,
+      total_amount: finalTotalAmount,
+      dp_amount: payAmount,
+      pay_amount: payAmount,
       admin_fee: adminFee,
       gross_amount: grossAmount,
       remaining_amount: remainingAmount,
