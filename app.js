@@ -498,9 +498,17 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
+function isUpcomingPending(b) {
+  if (!b) return false;
+  if (Number(b.status_code) === 1) return true;
+  const st = String(b.status || "").toLowerCase();
+  return st.includes("menunggu") || st.includes("pending");
+}
+
 function recomputeMemberPhones() {
   const counts = {};
   for (const b of state.upcomingMap.values()) {
+    if (isUpcomingPending(b)) continue;
     const key = (b.handphone || b.user_id || b.fullname || "").trim().toLowerCase();
     if (!key) continue;
     counts[key] = (counts[key] || 0) + 1;
@@ -509,6 +517,7 @@ function recomputeMemberPhones() {
 }
 
 function getUpcomingPublicLabel(b) {
+  if (isUpcomingPending(b)) return "Menunggu Bayar";
   const key = (b.handphone || b.user_id || b.fullname || "").trim().toLowerCase();
   if (b.public_label) return b.public_label;
   if (key && state.memberPhones.has(key)) return "Member";
@@ -1143,15 +1152,20 @@ function renderSlotsForSelectedDay() {
       // ================================================================
       if (up) {
         busyCount++;
+        state.bookingCart.delete(sid);
+        state.customerSelectedHours.delete(h);
+        const isPendingPay = isUpcomingPending(up);
         const pubStatus = getUpcomingPublicLabel(up);
         htmlParts.push(`
-          <div class="tile-public tile-busy" aria-disabled="true">
+          <div class="tile-public ${isPendingPay ? "tile-pending" : "tile-busy"}" aria-disabled="true">
             <span class="tile-time">${rangeLabel}</span>
-            <span class="tile-status">${escapeHtml(pubStatus)}</span>
+            <span class="tile-status">${isPendingPay ? "⏳ " : ""}${escapeHtml(pubStatus)}</span>
           </div>
         `);
       } else if (man) {
         busyCount++;
+        state.bookingCart.delete(sid);
+        state.customerSelectedHours.delete(h);
         const pubStatus = getManualPublicLabel(man);
         htmlParts.push(`
           <div class="tile-public tile-busy" aria-disabled="true">
@@ -1188,23 +1202,25 @@ function renderSlotsForSelectedDay() {
       if (up) {
         busyCount++;
         if (state.filter !== "all" && state.filter !== "upcoming") continue;
+        const isPendingPay = isUpcomingPending(up);
         const pubStatus = getUpcomingPublicLabel(up);
         const waUrl = buildWaUrl(up.handphone);
         const isDp = String(up.status || "").toUpperCase() === "DP" || up.status_code === 2;
         htmlParts.push(`
-          <div class="slot-admin admin-busy">
+          <div class="slot-admin ${isPendingPay ? "admin-pending" : "admin-busy"}">
             <div class="slot-top">
               <span class="slot-time">${rangeLabel}</span>
-              <span class="slot-tag tag-red">${escapeHtml(pubStatus)} • ${escapeHtml(up.status || "GoSport")}</span>
+              <span class="slot-tag ${isPendingPay ? "tag-amber" : "tag-red"}">${isPendingPay ? "⏳ Menunggu Bayar • GoSport" : `${escapeHtml(pubStatus)} • ${escapeHtml(up.status || "GoSport")}`}</span>
             </div>
             <div class="slot-title">${escapeHtml(up.fullname || "Pelanggan GoSport")}</div>
             <div class="slot-meta">
               <span>${up.handphone ? `HP: ${escapeHtml(up.handphone)}` : "Tanpa No HP"}${up.pin_doorlock ? ` • PIN: <strong>${escapeHtml(up.pin_doorlock)}</strong>` : ""}</span>
               ${up.price ? `<span>Harga: ${formatRp(up.price)}${isDp && up.dp ? ` (DP ${formatRp(up.dp)})` : ""}</span>` : ""}
+              ${isPendingPay ? `<span>Auto-lepas otomatis jika 15 menit tidak dibayar di GoSport</span>` : ""}
             </div>
             <div class="slot-actions">
               ${up.handphone ? `<a class="wa-link" href="${waUrl}" target="_blank" rel="noopener">💬 Chat WA</a>` : `<span></span>`}
-              <span class="muted">🔒 GoSport Live</span>
+              <span class="muted">${isPendingPay ? "⏳ Pending GoSport" : "🔒 GoSport Live"}</span>
             </div>
           </div>
         `);

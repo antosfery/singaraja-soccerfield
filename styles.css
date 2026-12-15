@@ -1061,6 +1061,7 @@ body.is-admin .schedule-view .community-banner { max-width: none; }
 .legend-item { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .swatch { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
 .swatch-green { background: #10b981; }
+.swatch-amber { background: #f59e0b; }
 .swatch-red { background: #dc2626; }
 .swatch-gray { background: #94a3b8; }
 
@@ -1110,6 +1111,13 @@ body.is-admin .schedule-view .community-banner { max-width: none; }
 
 .tile-public.tile-busy { background: var(--busy-bg); border-color: var(--busy-border); color: #ffffff; cursor: not-allowed; }
 .tile-public.tile-busy .tile-status { color: #fee2e2; }
+.tile-public.tile-pending {
+  background: linear-gradient(135deg, #d97706 0%, #f59e0b 100%);
+  border-color: #b45309;
+  color: #ffffff;
+  cursor: not-allowed;
+}
+.tile-public.tile-pending .tile-status { color: #fef3c7; font-weight: 700; }
 
 .tile-public.tile-past {
   background: #e2e8f0;
@@ -1125,11 +1133,13 @@ body.is-admin .schedule-view .community-banner { max-width: none; }
 .slot-admin { border-radius: 12px; padding: 13px 14px; border: 1.5px solid var(--border); display: flex; flex-direction: column; justify-content: space-between; gap: 7px; }
 .slot-admin.admin-available { background: var(--avail-bg); border-color: var(--avail-border); cursor: pointer; }
 .slot-admin.admin-busy { background: var(--busy-soft-bg); border-color: var(--busy-soft-border); }
+.slot-admin.admin-pending { background: #fffbeb; border-color: #f59e0b; }
 .slot-admin.admin-closed { background: #fef2f2; border-color: #f87171; cursor: pointer; }
 .slot-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .slot-time { font-size: 0.94rem; font-weight: 800; }
 .slot-tag { font-size: 0.68rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; }
 .tag-green { background: #10b981; color: #ffffff; }
+.tag-amber { background: #d97706; color: #ffffff; }
 .tag-red { background: #dc2626; color: #ffffff; }
 .tag-red-outline { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
 .slot-title { font-size: 0.9rem; font-weight: 700; }

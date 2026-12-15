@@ -44,18 +44,22 @@ function stableJson(obj) {
   return JSON.stringify(sorted);
 }
 
-async function fetchUpcomingV2(apiKey, startPeriod, endPeriod, perPage = 100) {
+async function fetchUpcomingV2(apiKey, startPeriod, endPeriod, perPage = 100, statusCode = null) {
   const allRows = [];
   let page = 1;
   let totalPage = 1;
 
   while (page <= totalPage) {
-    const params = new URLSearchParams({
+    const paramsObj = {
       start_period: startPeriod,
       end_period: endPeriod,
       page: String(page),
       results_per_page: String(perPage)
-    });
+    };
+    if (statusCode !== null && statusCode !== undefined) {
+      paramsObj.status_code = String(statusCode);
+    }
+    const params = new URLSearchParams(paramsObj);
     const url = `${API_BASE}/order/upcomming?${params.toString()}`;
     const resp = await fetch(url, {
       method: "GET",
@@ -88,14 +92,16 @@ async function fetchUpcomingV2(apiKey, startPeriod, endPeriod, perPage = 100) {
     if (!dStr) continue;
     const tStr = normalizeHhmm(item.time || "00:00");
     const slotId = `${dStr}_${tStr}`;
+    const sc = parseInt(item.status_code || (statusCode || "0"), 10) || 0;
+    const stText = String(item.status || (sc === 1 ? "Menunggu Pembayaran" : "")).trim();
     normalized.push({
       slot_id: slotId,
       date: dStr,
       time: tStr,
       fullname: String(item.fullname || "").trim(),
       handphone: String(item.handphone || "").trim(),
-      status_code: parseInt(item.status_code || "0", 10) || 0,
-      status: String(item.status || "").trim(),
+      status_code: sc,
+      status: stText,
       is_using_dp: parseInt(item.is_using_dp || "0", 10) || 0,
       price: parseInt(item.price || "0", 10) || 0,
       dp: parseInt(item.dp || "0", 10) || 0,
@@ -105,12 +111,113 @@ async function fetchUpcomingV2(apiKey, startPeriod, endPeriod, perPage = 100) {
       arena: String(item.arena || "SINGARAJA SOCCERFIELD").trim(),
       sport_field_name: String(item.sport_field_name || "Singaraja Soccerfield").trim(),
       category_sport_name: String(item.category_sport_name || "Mini Soccer").trim(),
-      source: "gosport_openapi_v2"
+      source: sc === 1 ? "gosport_upcoming_pending" : "gosport_openapi_v2"
     });
   }
 
   normalized.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   return normalized;
+}
+
+function getYesterdayStr(nowWita) {
+  const d = new Date(Date.UTC(nowWita.year, nowWita.month - 1, nowWita.day) - 24 * 60 * 60 * 1000);
+  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+}
+
+function isReservationExpired(resv) {
+  const rawExp = String(resv?.payment_expired || "").trim();
+  if (!rawExp) return false;
+  // payment_expired dari GoSport berformat "YYYY-MM-DD HH:mm:ss" dalam WIB (UTC+7); timezone_offset biasanya 1 untuk WITA
+  const m = rawExp.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/);
+  if (!m) return false;
+  const [, yy, mm, dd, hh, mi, ss] = m;
+  const expUtcMs = Date.UTC(Number(yy), Number(mm) - 1, Number(dd), Number(hh) - 7, Number(mi), Number(ss || 0));
+  // Beri toleransi 2 menit sebelum dianggap expired
+  return Date.now() > expUtcMs + 2 * 60 * 1000;
+}
+
+async function fetchPendingReservationsV2(apiKey, nowWita) {
+  const startPeriod = nowWita.hour === 0 ? getYesterdayStr(nowWita) : nowWita.dateStr;
+  const endPeriod = nowWita.dateStr;
+  const params = new URLSearchParams({
+    start_period: startPeriod,
+    end_period: endPeriod,
+    status_code: "1",
+    page: "1",
+    results_per_page: "50"
+  });
+  const resp = await fetch(`${API_BASE}/reservation?${params.toString()}`, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "User-Agent": "GoSportVercelSync/1.0",
+      Accept: "application/json"
+    }
+  });
+  if (resp.status === 404 || !resp.ok) return [];
+  const payload = await resp.json().catch(() => ({}));
+  const rows = Array.isArray(payload.data) ? payload.data : [];
+  if (!rows.length) return [];
+
+  const activePending = rows.filter((r) => {
+    const sc = parseInt(r.status_code || "0", 10);
+    if (sc !== 1) return false;
+    if (isReservationExpired(r)) return false;
+    return Boolean(r.payment_id);
+  });
+  if (!activePending.length) return [];
+
+  const slots = [];
+  const details = await Promise.all(
+    activePending.slice(0, 20).map(async (r) => {
+      try {
+        const dResp = await fetch(`${API_BASE}/reservation/${encodeURIComponent(String(r.payment_id))}`, {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "User-Agent": "GoSportVercelSync/1.0",
+            Accept: "application/json"
+          }
+        });
+        if (!dResp.ok) return null;
+        const dJson = await dResp.json().catch(() => null);
+        return dJson?.data || null;
+      } catch {
+        return null;
+      }
+    })
+  );
+
+  for (const det of details) {
+    if (!det || !Array.isArray(det.detail_booking)) continue;
+    for (const b of det.detail_booking) {
+      const dStr = String(b.date || "").trim();
+      if (!dStr) continue;
+      const tStr = normalizeHhmm(b.time || "00:00");
+      const slotId = `${dStr}_${tStr}`;
+      slots.push({
+        slot_id: slotId,
+        date: dStr,
+        time: tStr,
+        fullname: String(det.fullname || "").trim(),
+        handphone: String(det.handphone || "").trim(),
+        status_code: 1,
+        status: "Menunggu Pembayaran",
+        is_using_dp: String(det.order_type_name || "").toUpperCase() === "DP" ? 1 : 0,
+        price: parseInt(b.price || "0", 10) || 0,
+        dp: parseInt(b.dp || "0", 10) || 0,
+        repayment: parseInt(b.repayment || "0", 10) || 0,
+        pin_doorlock: "",
+        booking_code: String(det.payment_code || b.booking_code || "").trim(),
+        payment_expired: String(det.payment_expired || "").trim(),
+        arena: String(det.arena_name || "SINGARAJA SOCCERFIELD").trim(),
+        sport_field_name: String(b.sport_field_name || "Singaraja Soccerfield").trim(),
+        category_sport_name: String(b.category_sport_name || "Mini Soccer").trim(),
+        source: "gosport_reservation_pending"
+      });
+    }
+  }
+  return slots;
 }
 
 function isAuthorized(req) {
@@ -154,10 +261,24 @@ module.exports = async function handler(req, res) {
     const dryRun = String(req.query?.dry || "") === "1";
     const forceBundle = String(req.query?.force || "") === "1";
 
-    const upcoming = await fetchUpcomingV2(apiKey, startPeriod, endPeriod);
+    const [upcomingPaid, pendingUp, pendingResv] = await Promise.all([
+      fetchUpcomingV2(apiKey, startPeriod, endPeriod),
+      fetchUpcomingV2(apiKey, startPeriod, endPeriod, 100, 1).catch(() => []),
+      fetchPendingReservationsV2(apiKey, nowWita).catch(() => [])
+    ]);
+
     const newMap = {};
-    for (const item of upcoming) {
+    // 1) Booking lunas / DP selalu menjadi prioritas utama
+    for (const item of upcomingPaid) {
       newMap[item.slot_id] = item;
+    }
+    // 2) Tambahkan booking GoSport berstatus Menunggu Pembayaran (status_code=1) jika slot belum terisi DP/Lunas
+    let pendingCount = 0;
+    for (const item of [...pendingUp, ...pendingResv]) {
+      if (!newMap[item.slot_id]) {
+        newMap[item.slot_id] = item;
+        pendingCount += 1;
+      }
     }
 
     if (dryRun) {
@@ -167,7 +288,8 @@ module.exports = async function handler(req, res) {
         synced_at: syncedAt,
         period_start: startPeriod,
         period_end: endPeriod,
-        total_upcoming: upcoming.length
+        total_upcoming: upcomingPaid.length,
+        total_pending: pendingCount
       });
     }
 
@@ -179,10 +301,10 @@ module.exports = async function handler(req, res) {
     const prevSnap = await bundleRef.get();
     const prevItems = prevSnap.exists && prevSnap.data()?.items ? prevSnap.data().items : {};
 
-    // Pertahankan booking HARI INI yang jam mainnya baru saja lewat (GoSport memindahkannya dari /upcomming setelah jam mulai)
+    // Pertahankan booking HARI INI yang jam mainnya baru saja lewat (hanya DP/Lunas, JANGAN pertahankan pending expired)
     // agar jadwal hari ini (misal 17:00-18:00) tetap tampil di web & rekap Admin sampai berganti hari!
     for (const [sid, oldItem] of Object.entries(prevItems)) {
-      if (!newMap[sid] && oldItem && oldItem.date === startPeriod) {
+      if (!newMap[sid] && oldItem && oldItem.date === startPeriod && Number(oldItem.status_code) !== 1) {
         const oldHour = parseInt(String(oldItem.time || "0").split(":")[0], 10);
         if (Number.isInteger(oldHour) && oldHour <= nowWita.hour) {
           newMap[sid] = oldItem;
@@ -265,7 +387,8 @@ module.exports = async function handler(req, res) {
       last_sync_at: syncedAt,
       period_start: startPeriod,
       period_end: endPeriod,
-      total_upcoming: upcoming.length,
+      total_upcoming: upcomingPaid.length,
+      total_pending: pendingCount,
       changed_docs: changedCount,
       deleted_stale: deletedCount,
       arena_name: "Singaraja Soccerfield",
@@ -277,7 +400,8 @@ module.exports = async function handler(req, res) {
       synced_at: syncedAt,
       period_start: startPeriod,
       period_end: endPeriod,
-      total_upcoming: upcoming.length,
+      total_upcoming: upcomingPaid.length,
+      total_pending: pendingCount,
       changed_written: changedCount,
       stale_deleted: deletedCount,
       bundle_updated: bundleChanged
