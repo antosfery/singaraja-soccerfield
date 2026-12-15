@@ -251,12 +251,20 @@ module.exports = async function handler(req, res) {
       }
     });
 
+function sanitizeDokuText(raw, maxLen = 95) {
+  return String(raw || "")
+    .replace(/[^a-zA-Z0-9 .\-/+,=_:'@%()]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLen);
+}
+
     // 2) Buat transaksi di DOKU Checkout API v1 (POST /checkout/v1/payment)
     const siteOrigin = (process.env.PUBLIC_SITE_URL || "https://singarajasoccerfield.my.id").replace(/\/+$/, "");
     const methodLabel = paymentMethod === "qris" ? "QRIS" : "Virtual Account";
     const typeLabel = paymentType === "full" ? "Bayar Lunas" : "DP 50%";
-    const slotSummary = slots.map((s) => `${s.date} ${s.time}`).join(", ").slice(0, 60);
-    const promoShort = promo.voucherCode ? ` [${promo.voucherCode}]` : (promo.loyaltyPhone ? " [Stempel]" : "");
+    const slotSummary = slots.map((s) => `${s.date} ${s.time}`).join(", ").slice(0, 58);
+    const promoShort = promo.voucherCode ? ` - Promo ${promo.voucherCode}` : (promo.loyaltyPhone ? " - Kartu Stempel" : "");
     const dokuPhone = normalizePhoneForDoku(noHp);
     const safeEmail = `${dokuPhone}@booking.singarajasoccerfield.my.id`;
 
@@ -273,13 +281,13 @@ module.exports = async function handler(req, res) {
           line_items: [
             {
               id: `${paymentType === "full" ? "LUNAS" : "DP50"}-${firstSlot.date}`,
-              name: `${typeLabel} Mini Soccer (${slotSummary})${promoShort}`.slice(0, 95),
+              name: sanitizeDokuText(`${typeLabel} Mini Soccer (${slotSummary})${promoShort}`, 95),
               quantity: 1,
               price: payAmount
             },
             {
               id: `FEE-${paymentMethod.toUpperCase()}`,
-              name: `Biaya Layanan Pembayaran (${methodLabel})`,
+              name: sanitizeDokuText(`Biaya Layanan Pembayaran (${methodLabel})`, 95),
               quantity: 1,
               price: adminFee
             }
@@ -290,7 +298,7 @@ module.exports = async function handler(req, res) {
         },
         customer: {
           id: `CUST-${dokuPhone}`,
-          name: nama.slice(0, 50),
+          name: sanitizeDokuText(nama, 50) || "Pelanggan",
           phone: dokuPhone,
           email: safeEmail,
           country: "ID"
