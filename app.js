@@ -27,6 +27,7 @@ const state = {
   loadError: null,
   upcomingMap: new Map(), // slot_id -> booking object
   manualMap: new Map(),   // slot_id -> closure object
+  holdsMap: new Map(),    // slot_id -> active 10-min DOKU payment hold object
   memberPhones: new Set(), // handphone dengan >= 3 booking -> dianggap Member
   syncMeta: null,
   selectedDate: getTodayWitaStr(),
@@ -516,6 +517,13 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
+function isSlotHeld(sid) {
+  const h = state.holdsMap.get(sid);
+  if (!h) return null;
+  if (Number(h.expires_at_ms || 0) > Date.now()) return h;
+  return null;
+}
+
 function isUpcomingPending(b) {
   if (!b) return false;
   if (Number(b.status_code) === 1) return true;
@@ -856,6 +864,22 @@ function ensureScheduleListeners() {
       attachFallbackManualCollection();
     }
   );
+
+  // 3) Real-time Hold Pembayaran DOKU (10 menit) -> hanya 0-3 dokumen aktif, langsung kunci slot oranye "Menunggu Bayar" untuk pengunjung lain!
+  fsMod.onSnapshot(
+    fsMod.collection(state.db, "payment_holds"),
+    (snap) => {
+      state.holdsMap.clear();
+      snap.forEach((docSnap) => {
+        const d = docSnap.data() || {};
+        if (Number(d.expires_at_ms || 0) > Date.now()) {
+          state.holdsMap.set(docSnap.id, d);
+        }
+      });
+      renderAll();
+    },
+    (err) => console.warn("onSnapshot payment_holds:", err)
+  );
 }
 
 async function syncManualBundleOnServer() {
@@ -1168,11 +1192,12 @@ function renderSlotsForSelectedDay() {
     const sid = makeSlotId(state.selectedDate, h);
     const up = state.upcomingMap.get(sid);
     const man = state.manualMap.get(sid);
+    const hold = isSlotHeld(sid);
     const rangeLabel = formatHourRange(h);
 
     if (!isAdmin) {
       // ================================================================
-      // MODE PUBLIK / PELANGGAN: Hanya Hijau (Tersedia) & Merah (Closed/Booked/Member)
+      // MODE PUBLIK / PELANGGAN: Hijau (Tersedia), Oranye (Menunggu Bayar), Merah (Closed/Booked/Member)
       // ================================================================
       if (up) {
         busyCount++;
@@ -1195,6 +1220,16 @@ function renderSlotsForSelectedDay() {
           <div class="tile-public tile-busy" aria-disabled="true">
             <span class="tile-time">${rangeLabel}</span>
             <span class="tile-status">${escapeHtml(pubStatus)}</span>
+          </div>
+        `);
+      } else if (hold) {
+        busyCount++;
+        state.bookingCart.delete(sid);
+        state.customerSelectedHours.delete(h);
+        htmlParts.push(`
+          <div class="tile-public tile-pending" aria-disabled="true">
+            <span class="tile-time">${rangeLabel}</span>
+            <span class="tile-status">⏳ Menunggu Bayar</span>
           </div>
         `);
       } else if (isSlotPast(state.selectedDate, h)) {
@@ -1270,6 +1305,28 @@ function renderSlotsForSelectedDay() {
             <div class="slot-actions">
               ${man.no_wa ? `<a class="wa-link" href="${waUrl}" target="_blank" rel="noopener" onclick="event.stopPropagation()">💬 Chat WA</a>` : `<span></span>`}
               <span class="muted">✏️ Edit / Buka</span>
+            </div>
+          </div>
+        `);
+      } else if (hold) {
+        busyCount++;
+        if (state.filter !== "all" && state.filter !== "manual") continue;
+        const leftMin = Math.max(1, Math.ceil((Number(hold.expires_at_ms || 0) - Date.now()) / 60000));
+        const waUrl = buildWaUrl(hold.no_hp);
+        htmlParts.push(`
+          <div class="slot-admin admin-pending">
+            <div class="slot-top">
+              <span class="slot-time">${rangeLabel}</span>
+              <span class="slot-tag tag-amber">⏳ Menunggu Bayar • DOKU (${leftMin} mnt)</span>
+            </div>
+            <div class="slot-title">${escapeHtml(hold.nama || "Checkout Online DOKU")}</div>
+            <div class="slot-meta">
+              <span>${hold.no_hp ? `WA: ${escapeHtml(hold.no_hp)}` : "WA: -"}</span>
+              <span>Order: <strong>${escapeHtml(hold.order_id || "-")}</strong> • Auto-lepas jika tidak dibayar</span>
+            </div>
+            <div class="slot-actions">
+              ${hold.no_hp ? `<a class="wa-link" href="${waUrl}" target="_blank" rel="noopener">💬 Chat WA</a>` : `<span></span>`}
+              <span class="muted">⏳ Hold 10 Menit</span>
             </div>
           </div>
         `);
@@ -1370,7 +1427,7 @@ function getSortedCartItems() {
 function pruneBookingCart(notify = false) {
   const removed = [];
   for (const [sid, item] of state.bookingCart.entries()) {
-    if (isSlotPast(item.date, item.hour) || state.upcomingMap.has(sid) || state.manualMap.has(sid)) {
+    if (isSlotPast(item.date, item.hour) || state.upcomingMap.has(sid) || state.manualMap.has(sid) || isSlotHeld(sid)) {
       state.bookingCart.delete(sid);
       removed.push(`${item.date} ${formatHourRange(item.hour)}`);
     }
@@ -1770,11 +1827,11 @@ function openPaymentModal() {
   }
 
   for (const s of slots) {
-    if (state.upcomingMap.has(s.slot_id) || state.manualMap.has(s.slot_id)) {
+    if (state.upcomingMap.has(s.slot_id) || state.manualMap.has(s.slot_id) || isSlotHeld(s.slot_id)) {
       state.bookingCart.delete(s.slot_id);
       state.customerSelectedHours.delete(s.hour);
       renderAll();
-      showToast(`Jadwal ${formatDateShort(s.date)} ${formatHourRange(s.hour)} baru saja terisi. Silakan pilih jam lain.`);
+      showToast(`Jadwal ${formatDateShort(s.date)} ${formatHourRange(s.hour)} sedang menunggu pembayaran / sudah terisi. Silakan pilih jam lain.`);
       return;
     }
   }
@@ -5727,13 +5784,20 @@ function bindUIEvents() {
       if (ev.target === el.lightboxModal) closeLb();
     });
   }
-  // Perbarui tampilan slot setiap 60 detik agar jam yang baru lewat otomatis berubah abu-abu
+  // Perbarui tampilan slot setiap 15 detik agar jam yang lewat / hold 10 menit expired langsung update
   setInterval(() => {
-    if (!state.adminUser && state.activeView === "schedule") {
+    let holdExpired = false;
+    for (const [sid, h] of state.holdsMap.entries()) {
+      if (Number(h.expires_at_ms || 0) <= Date.now()) {
+        state.holdsMap.delete(sid);
+        holdExpired = true;
+      }
+    }
+    if (holdExpired || (!state.adminUser && state.activeView === "schedule")) {
       renderSlotsForSelectedDay();
       renderCustomerBookingBar();
     }
-  }, 60000);
+  }, 15000);
 }
 
 initApp();
