@@ -14,7 +14,7 @@ function getWitaNowParts() {
   const second = d.getUTCSeconds();
   const dateStr = `${year}-${pad2(month)}-${pad2(day)}`;
   const isoWita = `${dateStr}T${pad2(hour)}:${pad2(minute)}:${pad2(second)}+08:00`;
-  return { year, month, day, dateStr, isoWita };
+  return { year, month, day, hour, minute, second, dateStr, isoWita };
 }
 
 function addMonthsStr(year, month, day, monthsToAdd) {
