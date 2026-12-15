@@ -431,6 +431,10 @@ const el = {
   btnSubmitClosure: document.getElementById("btnSubmitClosure"),
   btnCloseClosureModal: document.getElementById("btnCloseClosureModal"),
   btnCancelClosure: document.getElementById("btnCancelClosure"),
+  memberCheckoutBanner: document.getElementById("memberCheckoutBanner"),
+  memberCheckoutSummary: document.getElementById("memberCheckoutSummary"),
+  btnSwitchToRegister: document.getElementById("btnSwitchToRegister"),
+  btnSwitchToLogin: document.getElementById("btnSwitchToLogin"),
   toast: document.getElementById("toast")
 };
 
@@ -1530,7 +1534,44 @@ function renderCartModalBody() {
   return true;
 }
 
+function requireMemberForCheckout(actionName = "confirm") {
+  if (state.memberUser || state.adminUser) return true;
+  pruneBookingCart(true);
+  const slots = getPendingPaymentSlots();
+  if (!slots.length) {
+    showToast("Pilih minimal 1 jadwal hijau terlebih dahulu.");
+    return false;
+  }
+  state.pendingCheckoutAction = actionName;
+  closeCartModal();
+  if (el.memberCheckoutSummary) {
+    const subtotal = slots.reduce((sum, s) => sum + getHourlyRegulerRate(s.hour, s.date), 0);
+    el.memberCheckoutSummary.textContent = `📅 ${formatSlotsCompact(slots)} • ${formatRp(subtotal)}`;
+  }
+  openMemberModal("login", true);
+  return false;
+}
+
+function resumePendingCheckoutIfAny() {
+  const act = state.pendingCheckoutAction;
+  state.pendingCheckoutAction = null;
+  if (!act || !state.memberUser) return false;
+
+  closeMemberModal();
+  setTimeout(() => {
+    if (act === "online") {
+      openPaymentModal();
+    } else if (act === "wa") {
+      handleCustomerBookingWa();
+    } else {
+      openCartModal("confirm");
+    }
+  }, 140);
+  return true;
+}
+
 function openCartModal(stepName = "list") {
+  if (stepName === "confirm" && !requireMemberForCheckout("confirm")) return;
   if (!renderCartModalBody()) return;
   showCartStep(stepName);
   el.cartModal.classList.remove("hidden");
@@ -1541,6 +1582,7 @@ function closeCartModal() {
 }
 
 function handleCustomerBookingWa() {
+  if (!requireMemberForCheckout("wa")) return;
   pruneBookingCart(true);
   const items = getSortedCartItems();
   if (!items.length) {
@@ -1720,6 +1762,7 @@ function renderPaySummaryBox() {
 
 function openPaymentModal() {
   if (!isOnlinePaymentEnabled()) return;
+  if (!requireMemberForCheckout("online")) return;
   const slots = getPendingPaymentSlots();
   if (!slots.length) {
     showToast("Pilih minimal 1 slot hijau terlebih dahulu.");
@@ -1736,10 +1779,12 @@ function openPaymentModal() {
     }
   }
 
-  // Isi otomatis Nama & No HP jika sedang login sebagai Member
+  // Isi otomatis Nama & No HP dari profil Member agar pelanggan tidak perlu ketik ulang
   if (state.memberUser) {
-    if (!el.payNama.value.trim()) el.payNama.value = state.memberUser.fullName || state.memberUser.username || "";
-    if (!el.payHp.value.trim()) el.payHp.value = state.memberUser.phone || "";
+    const memberName = state.memberUser.display_name || state.memberUser.username || "";
+    const memberPhone = state.memberUser.phone && state.memberUser.phone !== "-" ? state.memberUser.phone : "";
+    if (!el.payNama.value.trim() && memberName) el.payNama.value = memberName;
+    if (!el.payHp.value.trim() && memberPhone) el.payHp.value = memberPhone;
   }
 
   renderPaySummaryBox();
@@ -2542,14 +2587,27 @@ function renderMemberModalContent(defaultTab = "login") {
         `;
     }
   } else {
-    el.memberModalTitle.textContent = "Login Singaraja Soccerfield";
+    const isCheckoutGate = Boolean(state.pendingCheckoutAction);
+    el.memberModalTitle.textContent = isCheckoutGate
+      ? "Masuk / Daftar Member untuk Booking"
+      : "Login Singaraja Soccerfield";
+    if (el.memberCheckoutBanner) {
+      el.memberCheckoutBanner.classList.toggle("hidden", !isCheckoutGate);
+    }
+    if (el.btnSubmitMemberLogin) {
+      el.btnSubmitMemberLogin.textContent = isCheckoutGate ? "Masuk & Lanjut Booking →" : "Login";
+    }
+    if (el.btnSubmitMemberReg) {
+      el.btnSubmitMemberReg.textContent = isCheckoutGate ? "Daftar Cepat & Lanjut Booking →" : "Daftar Member Sekarang";
+    }
     el.memberProfileView.classList.add("hidden");
     el.memberAuthView.classList.remove("hidden");
     switchMemberTab(defaultTab);
   }
 }
 
-function openMemberModal(defaultTab = "login") {
+function openMemberModal(defaultTab = "login", keepCheckoutContext = false) {
+  if (!keepCheckoutContext) state.pendingCheckoutAction = null;
   renderMemberModalContent(defaultTab);
   el.memberModal.classList.remove("hidden");
 }
@@ -2647,8 +2705,10 @@ async function handleMemberRegister(ev) {
 
     el.memberRegisterForm.reset();
     renderAll();
-    renderMemberModalContent();
     showToast(`Selamat datang @${usernameLower}! Akun Member langsung aktif.`);
+    if (!resumePendingCheckoutIfAny()) {
+      renderMemberModalContent();
+    }
   } catch (err) {
     let msg = err.message || "Gagal mendaftar.";
     if (err.code === "auth/email-already-in-use") {
@@ -2722,9 +2782,11 @@ async function handleMemberLogin(ev) {
         state.adminUser = null;
         state.memberUser = parseMemberFromFirebaseUser(cred.user);
         el.memberLoginForm.reset();
-        closeMemberModal();
         renderAll();
         showToast(`Berhasil login sebagai Member @${state.memberUser.username}.`);
+        if (!resumePendingCheckoutIfAny()) {
+          closeMemberModal();
+        }
         return;
       }
 
@@ -2795,9 +2857,11 @@ async function handleMemberLogin(ev) {
     }
 
     el.memberLoginForm.reset();
-    closeMemberModal();
     renderAll();
     showToast(`Berhasil login sebagai Member @${state.memberUser.username}.`);
+    if (!resumePendingCheckoutIfAny()) {
+      closeMemberModal();
+    }
   } catch (err) {
     let msg = err.message || "Gagal login.";
     if (
@@ -5549,14 +5613,24 @@ function bindUIEvents() {
   }
 
   // Modal Login Terpadu (Member & Admin + Daftar Member)
-  if (el.btnCloseMemberModal) el.btnCloseMemberModal.addEventListener("click", closeMemberModal);
+  if (el.btnCloseMemberModal) {
+    el.btnCloseMemberModal.addEventListener("click", () => {
+      state.pendingCheckoutAction = null;
+      closeMemberModal();
+    });
+  }
   if (el.memberModal) {
     el.memberModal.addEventListener("click", (ev) => {
-      if (ev.target === el.memberModal) closeMemberModal();
+      if (ev.target === el.memberModal) {
+        state.pendingCheckoutAction = null;
+        closeMemberModal();
+      }
     });
   }
   if (el.tabMemberRegister) el.tabMemberRegister.addEventListener("click", () => switchMemberTab("register"));
   if (el.tabMemberLogin) el.tabMemberLogin.addEventListener("click", () => switchMemberTab("login"));
+  if (el.btnSwitchToRegister) el.btnSwitchToRegister.addEventListener("click", () => switchMemberTab("register"));
+  if (el.btnSwitchToLogin) el.btnSwitchToLogin.addEventListener("click", () => switchMemberTab("login"));
   if (el.memberRegisterForm) el.memberRegisterForm.addEventListener("submit", handleMemberRegister);
   if (el.memberLoginForm) el.memberLoginForm.addEventListener("submit", handleMemberLogin);
   if (el.btnMemberLogout) el.btnMemberLogout.addEventListener("click", handleMemberLogout);

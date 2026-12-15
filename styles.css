@@ -2379,6 +2379,44 @@ body.has-booking-bar .fab-wa { bottom: 92px; }
   line-height: 1.45;
   font-weight: 600;
 }
+.checkout-auth-banner {
+  background: linear-gradient(135deg, #0b1120 0%, #172554 100%);
+  color: #f8fafc;
+  border: 1.5px solid #38bdf8;
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.checkout-auth-title {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #93d5ff;
+}
+.checkout-auth-sub {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #ffffff;
+  background: rgba(147, 213, 255, 0.14);
+  padding: 6px 9px;
+  border-radius: 8px;
+}
+.checkout-auth-hint {
+  font-size: 0.74rem;
+  color: #cbd5e1;
+  line-height: 1.4;
+}
+.auth-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: #475569;
+  margin-top: 2px;
+}
 .pay-method-sub {
   font-size: 0.72rem;
   color: #475569;

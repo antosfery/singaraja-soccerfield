@@ -152,7 +152,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261215n" />
+  <link rel="stylesheet" href="./styles.css?v=20261215p" />
 </head>
 <body class="header-over-hero">
   <!-- ========================================================================
@@ -1242,9 +1242,15 @@
       <div class="modal-body">
         <!-- View Auth: Tab Login (Member & Admin) / Daftar Member -->
         <div id="memberAuthView">
+          <div id="memberCheckoutBanner" class="checkout-auth-banner hidden">
+            <div class="checkout-auth-title">⚡ 1 Langkah Lagi untuk Booking Jadwal!</div>
+            <div id="memberCheckoutSummary" class="checkout-auth-sub"></div>
+            <div class="checkout-auth-hint">Khusus Member agar riwayat &amp; jadwal Anda tercatat aman. Belum punya akun? Klik <strong>Daftar Cepat</strong> (10 detik, tanpa OTP) — booking langsung lanjut otomatis!</div>
+          </div>
+
           <div class="member-tabs" role="tablist">
             <button type="button" id="tabMemberLogin" class="member-tab-btn is-active" data-member-tab="login">Login</button>
-            <button type="button" id="tabMemberRegister" class="member-tab-btn" data-member-tab="register">Daftar Member</button>
+            <button type="button" id="tabMemberRegister" class="member-tab-btn" data-member-tab="register">Daftar Cepat</button>
           </div>
 
           <!-- Form Login Terpadu (otomatis deteksi Admin -> Menu Admin, Member -> Dashboard) -->
@@ -1261,7 +1267,11 @@
             <button id="btnSubmitMemberLogin" class="btn-lime btn-lime-sm btn-lime-full" type="submit">
               Login
             </button>
-            <div style="text-align:center;margin-top:2px;">
+            <div class="auth-switch-row">
+              <span>Belum punya akun?</span>
+              <button id="btnSwitchToRegister" class="link-mini-btn" type="button"><strong>Daftar Cepat (10 detik) →</strong></button>
+            </div>
+            <div style="text-align:center;">
               <button id="btnForgotPasswordWa" class="link-mini-btn" type="button">
                 Lupa password? Minta reset via WhatsApp Admin
               </button>
@@ -1271,7 +1281,7 @@
           <!-- Form Daftar Member (4 Field Simpel: No HP, Username, Password, Ulangi Password) -->
           <form id="memberRegisterForm" class="hidden" style="display:flex;flex-direction:column;gap:11px;margin-top:12px;">
             <div class="member-quick-note">
-              ✨ Daftar cepat tanpa kode OTP &amp; tanpa verifikasi email — langsung aktif!
+              ✨ Daftar super cepat tanpa kode OTP &amp; tanpa verifikasi email — langsung aktif!
             </div>
             <div class="form-row">
               <label for="regMemberPhone" class="field-label">No HP / WhatsApp *</label>
@@ -1293,6 +1303,10 @@
             <button id="btnSubmitMemberReg" class="btn-lime btn-lime-sm btn-lime-full" type="submit">
               Daftar Member Sekarang
             </button>
+            <div class="auth-switch-row">
+              <span>Sudah punya akun?</span>
+              <button id="btnSwitchToLogin" class="link-mini-btn" type="button"><strong>Masuk / Login di sini →</strong></button>
+            </div>
           </form>
         </div>
 
@@ -1893,6 +1907,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261215o"></script>
+  <script type="module" src="./app.js?v=20261215p"></script>
 </body>
 </html>
