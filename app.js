@@ -57,6 +57,8 @@ const state = {
   ppGalleryLoadedToken: null,
   ppGalleryNextPage: null,
   ppGalleryFiles: [],
+  ppGalleryVideos: [],
+  ppActiveMediaTab: "photos",
   lutEditor: {
     sourceImg: null,
     fileName: "singaraja-soccerfield.jpg",
@@ -189,10 +191,22 @@ const el = {
   btnExitPrivatePhoto: document.getElementById("btnExitPrivatePhoto"),
   ppGallerySection: document.getElementById("ppGallerySection"),
   ppGallerySub: document.getElementById("ppGallerySub"),
+  ppMediaTabs: document.getElementById("ppMediaTabs"),
+  tabPpPhotos: document.getElementById("tabPpPhotos"),
+  tabPpVideos: document.getElementById("tabPpVideos"),
+  ppPhotosCount: document.getElementById("ppPhotosCount"),
+  ppVideosCount: document.getElementById("ppVideosCount"),
   ppGalleryStatus: document.getElementById("ppGalleryStatus"),
   ppGalleryGrid: document.getElementById("ppGalleryGrid"),
+  ppVideoGrid: document.getElementById("ppVideoGrid"),
   btnPpLoadMore: document.getElementById("btnPpLoadMore"),
   ppLocalPhotoInput: document.getElementById("ppLocalPhotoInput"),
+  slomoPlayerModal: document.getElementById("slomoPlayerModal"),
+  slomoPlayerTitle: document.getElementById("slomoPlayerTitle"),
+  btnCloseSlomoPlayer: document.getElementById("btnCloseSlomoPlayer"),
+  slomoVideoEl: document.getElementById("slomoVideoEl"),
+  slomoSpeedGroup: document.getElementById("slomoSpeedGroup"),
+  btnDownloadSlomo: document.getElementById("btnDownloadSlomo"),
   lutEditorModal: document.getElementById("lutEditorModal"),
   lutEditorTitle: document.getElementById("lutEditorTitle"),
   btnCloseLutEditor: document.getElementById("btnCloseLutEditor"),
@@ -3484,9 +3498,13 @@ function openPrivatePhotoPage(token) {
   state.ppGalleryLoadedToken = null;
   state.ppGalleryNextPage = null;
   state.ppGalleryFiles = [];
+  state.ppGalleryVideos = [];
+  state.ppActiveMediaTab = "photos";
   const card = el.privatePhotoView.querySelector(".private-photo-card");
   if (card) card.classList.remove("has-gallery");
-  if (el.ppGalleryGrid) el.ppGalleryGrid.innerHTML = "";
+  if (el.ppMediaTabs) el.ppMediaTabs.classList.add("hidden");
+  if (el.ppGalleryGrid) { el.ppGalleryGrid.innerHTML = ""; el.ppGalleryGrid.classList.remove("hidden"); }
+  if (el.ppVideoGrid) { el.ppVideoGrid.innerHTML = ""; el.ppVideoGrid.classList.add("hidden"); }
   if (el.ppGalleryStatus) el.ppGalleryStatus.classList.add("hidden");
   if (el.btnPpLoadMore) el.btnPpLoadMore.classList.add("hidden");
 
@@ -3508,6 +3526,7 @@ function openPrivatePhotoPage(token) {
 function closePrivatePhotoPage() {
   stopPrivatePhotoPolling();
   closeLutEditor();
+  closeSlomoPlayer();
   state.privatePhotoToken = null;
   state.ppGalleryLoadedToken = null;
   if (el.privatePhotoView) el.privatePhotoView.classList.add("hidden");
@@ -3630,22 +3649,35 @@ async function loadPrivatePhotoGallery(token, append = false) {
 
     const newFiles = data.files || [];
     state.ppGalleryFiles = append ? state.ppGalleryFiles.concat(newFiles) : newFiles;
+    if (!append && Array.isArray(data.videos)) {
+      state.ppGalleryVideos = data.videos;
+    }
     state.ppGalleryNextPage = data.nextPageToken || null;
 
+    if (el.ppPhotosCount) el.ppPhotosCount.textContent = String(state.ppGalleryFiles.length) + (state.ppGalleryNextPage ? "+" : "");
+    if (el.ppVideosCount) el.ppVideosCount.textContent = String(state.ppGalleryVideos.length);
+    if (el.ppMediaTabs) el.ppMediaTabs.classList.toggle("hidden", state.ppGalleryVideos.length === 0);
+
     const card = el.privatePhotoView?.querySelector(".private-photo-card");
-    if (state.ppGalleryFiles.length > 0) {
+    if (state.ppGalleryFiles.length > 0 || state.ppGalleryVideos.length > 0) {
       el.ppGalleryStatus.classList.add("hidden");
       if (card) card.classList.add("has-gallery");
       renderPrivatePhotoGallery();
+      renderPrivateVideoGallery();
+      if (state.ppGalleryFiles.length === 0 && state.ppGalleryVideos.length > 0) {
+        switchPpMediaTab("videos");
+      } else {
+        switchPpMediaTab(state.ppActiveMediaTab || "photos");
+      }
     } else {
-      el.ppGalleryStatus.textContent = "Belum ada file foto (JPG/PNG) di dalam folder ini. Klik 'Buka Folder Google Drive' di atas untuk melihat seluruh isi folder (termasuk video slomo).";
+      el.ppGalleryStatus.textContent = "Belum ada file foto/video di dalam folder ini. Klik 'Buka Folder Google Drive' di atas untuk melihat isi folder.";
       el.ppGalleryStatus.classList.remove("hidden");
     }
 
     if (el.btnPpLoadMore) {
       el.btnPpLoadMore.disabled = false;
       el.btnPpLoadMore.textContent = "Muat Foto Lainnya ↓";
-      el.btnPpLoadMore.classList.toggle("hidden", !state.ppGalleryNextPage);
+      el.btnPpLoadMore.classList.toggle("hidden", !state.ppGalleryNextPage || state.ppActiveMediaTab !== "photos");
     }
   } catch {
     el.ppGalleryStatus.textContent = "Koneksi lambat saat memuat pratinjau. Gunakan tombol Google Drive di atas atau '📁 Foto HP'.";
@@ -3663,18 +3695,96 @@ function renderPrivatePhotoGallery() {
   `).join("");
 }
 
+function formatFileSizeMb(bytes) {
+  const n = Number(bytes || 0);
+  if (!n) return "MP4";
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function renderPrivateVideoGallery() {
+  if (!el.ppVideoGrid) return;
+  if (!state.ppGalleryVideos.length) {
+    el.ppVideoGrid.innerHTML = `<div class="pp-gallery-status" style="grid-column:1/-1;">Belum ada video slomo pada sesi ini.</div>`;
+    return;
+  }
+  el.ppVideoGrid.innerHTML = state.ppGalleryVideos.map((v) => `
+    <button type="button" class="pp-video-tile"
+      data-video-id="${escapeHtml(v.id)}"
+      data-video-sig="${escapeHtml(v.sig || "")}"
+      data-video-name="${escapeHtml(v.name)}"
+      data-video-dl="${escapeHtml(v.download_url || "")}"
+      title="Putar Video Slomo: ${escapeHtml(v.name)}">
+      <img src="${escapeHtml(v.thumb)}" alt="${escapeHtml(v.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.opacity='0'" />
+      <span class="pp-video-play" aria-hidden="true">▶</span>
+      <span class="pp-video-meta">
+        <span>🎬 ${escapeHtml(v.name)}</span>
+        <span>${formatFileSizeMb(v.size)}</span>
+      </span>
+    </button>
+  `).join("");
+}
+
+function switchPpMediaTab(tabName) {
+  state.ppActiveMediaTab = tabName === "videos" ? "videos" : "photos";
+  if (el.tabPpPhotos) el.tabPpPhotos.classList.toggle("is-active", state.ppActiveMediaTab === "photos");
+  if (el.tabPpVideos) el.tabPpVideos.classList.toggle("is-active", state.ppActiveMediaTab === "videos");
+  if (el.ppGalleryGrid) el.ppGalleryGrid.classList.toggle("hidden", state.ppActiveMediaTab !== "photos");
+  if (el.ppVideoGrid) el.ppVideoGrid.classList.toggle("hidden", state.ppActiveMediaTab !== "videos");
+  if (el.btnPpLoadMore) {
+    el.btnPpLoadMore.classList.toggle("hidden", state.ppActiveMediaTab !== "photos" || !state.ppGalleryNextPage);
+  }
+}
+
+function openSlomoPlayer(videoId, videoSig, videoName, downloadUrl) {
+  const token = state.privatePhotoToken;
+  if (!token || !videoId || !el.slomoPlayerModal || !el.slomoVideoEl) return;
+  el.slomoPlayerTitle.textContent = videoName || "Preview Video Slomo";
+  el.btnDownloadSlomo.href = downloadUrl || `https://drive.google.com/uc?export=download&id=${encodeURIComponent(videoId)}`;
+
+  const streamUrl =
+    `${getVercelApiBase()}/api/photo-sessions?token=${encodeURIComponent(token)}` +
+    `&action=proxy_video&fileId=${encodeURIComponent(videoId)}&sig=${encodeURIComponent(videoSig || "")}`;
+
+  el.slomoVideoEl.pause();
+  el.slomoVideoEl.src = streamUrl;
+  el.slomoVideoEl.playbackRate = 1;
+  if (el.slomoSpeedGroup) {
+    el.slomoSpeedGroup.querySelectorAll("[data-vspeed]").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.vspeed === "1");
+    });
+  }
+  el.slomoPlayerModal.classList.remove("hidden");
+  el.slomoVideoEl.load();
+  el.slomoVideoEl.play().catch(() => {});
+}
+
+function closeSlomoPlayer() {
+  if (el.slomoVideoEl) {
+    el.slomoVideoEl.pause();
+    el.slomoVideoEl.removeAttribute("src");
+    el.slomoVideoEl.load();
+  }
+  if (el.slomoPlayerModal) el.slomoPlayerModal.classList.add("hidden");
+}
+
 // ============================================================================
 // STUDIO EDITOR FOTO LUT CLIENT-SIDE (RINGAN DI BROWSER — 0% BEBAN SERVER!)
 // ============================================================================
 
 const LUT_PRESET_DEFAULTS = {
-  original: { exp: 0, con: 0, sat: 0, temp: 0, sharp: 0, vig: 0 },
-  sss3255:  { exp: 4, con: 10, sat: 4, temp: 0, sharp: 35, vig: 18 },
-  night:    { exp: 8, con: 16, sat: 10, temp: -6, sharp: 40, vig: 24 },
-  sunset:   { exp: 5, con: 8, sat: 12, temp: 18, sharp: 20, vig: 15 },
-  vivid:    { exp: 4, con: 14, sat: 24, temp: 3, sharp: 30, vig: 10 },
-  cinema:   { exp: -2, con: 18, sat: -6, temp: 6, sharp: 25, vig: 28 },
-  bw:       { exp: 4, con: 24, sat: -40, temp: 0, sharp: 45, vig: 22 }
+  original:   { exp: 0, con: 0, sat: 0, temp: 0, sharp: 0, vig: 0 },
+  sss3255:    { exp: 4, con: 10, sat: 4, temp: 0, sharp: 35, vig: 18 },
+  champions:  { exp: 3, con: 18, sat: 8, temp: -10, sharp: 42, vig: 26 },
+  premier:    { exp: 6, con: 12, sat: 10, temp: 2, sharp: 38, vig: 12 },
+  derby:      { exp: -3, con: 24, sat: -4, temp: 4, sharp: 45, vig: 34 },
+  emerald:    { exp: 3, con: 14, sat: 8, temp: -4, sharp: 34, vig: 20 },
+  floodlight: { exp: 7, con: 16, sat: 6, temp: -14, sharp: 40, vig: 22 },
+  retro90:    { exp: 4, con: 6, sat: -8, temp: 14, sharp: 15, vig: 24 },
+  night:      { exp: 8, con: 16, sat: 10, temp: -6, sharp: 40, vig: 24 },
+  sunset:     { exp: 5, con: 8, sat: 12, temp: 18, sharp: 20, vig: 15 },
+  vivid:      { exp: 4, con: 14, sat: 24, temp: 3, sharp: 30, vig: 10 },
+  cinema:     { exp: -2, con: 18, sat: -6, temp: 6, sharp: 25, vig: 28 },
+  bw:         { exp: 4, con: 24, sat: -40, temp: 0, sharp: 45, vig: 22 }
 };
 
 function ensureLutLogoLoaded() {
@@ -3899,7 +4009,14 @@ function renderLutToCanvas(canvas, maxLongSide, showOriginalOnly = false) {
   const satFactor = Math.max(0, 1 + Number(le.sat || 0) / 45);
   const tempShift = Number(le.temp || 0) / 140;
   const preset = le.preset;
-  const needHsv = preset === "sss3255" || preset === "vivid" || preset === "sunset";
+  const needHsv =
+    preset === "sss3255" ||
+    preset === "vivid" ||
+    preset === "sunset" ||
+    preset === "champions" ||
+    preset === "premier" ||
+    preset === "derby" ||
+    preset === "emerald";
 
   for (let i = 0; i < d.length; i += 4) {
     let r = (d[i] / 255) * expMul;
@@ -3917,11 +4034,10 @@ function renderLutToCanvas(canvas, maxLongSide, showOriginalOnly = false) {
     g = Math.max(0, Math.min(1, g));
     b = Math.max(0, Math.min(1, b));
 
-    // Preset LUT Khusus Mini Soccer
+    // Preset LUT Khusus Football / Mini Soccer
     if (needHsv) {
       let [h, s, v] = rgbToHsvPx(r, g, b);
       if (preset === "sss3255") {
-        // Rumput emerald stadium ~105° + kulit natural cerah + bayangan tegas (port dari auto_sdcard_bot.py!)
         const skinM = lutHueWindow(h, 20, 14, 16) * lutSmoothstep(0.06, 0.22, s) * (1 - lutSmoothstep(0.48, 0.72, s)) * lutSmoothstep(0.10, 0.28, v);
         const greenH = lutHueWindow(h, 114, 42, 18);
         const notWhite = 1 - (lutSmoothstep(0.72, 0.88, v) * (1 - lutSmoothstep(0.12, 0.28, s)));
@@ -3936,6 +4052,33 @@ function renderLutToCanvas(canvas, maxLongSide, showOriginalOnly = false) {
         h = (h + turfM * gd * 0.70 + 360) % 360;
         s = s + turfM * (0.54 - s) * 0.56;
         v = Math.max(0, Math.min(1, v - turfM * 0.085 * lutSmoothstep(0.44, 0.88, v)));
+      } else if (preset === "champions") {
+        // Champions Night: bayangan biru navy UEFA, rumput emerald pekat, jersey putih/terang bersinar!
+        const turfM = lutHueWindow(h, 118, 40, 18) * lutSmoothstep(0.10, 0.24, s);
+        const gd = (((132 - h + 180) % 360) + 360) % 360 - 180;
+        h = (h + turfM * gd * 0.55 + 360) % 360;
+        s = s + turfM * (0.58 - s) * 0.45;
+        v = Math.max(0, Math.min(1, v - turfM * 0.09 + (1 - turfM) * lutSmoothstep(0.65, 0.95, v) * 0.05));
+      } else if (preset === "premier") {
+        // Premier Crisp: broadcast TV Inggris — rumput segar kaya warna, kulit netral cerah, highlight jernih
+        const turfM = lutHueWindow(h, 110, 40, 18) * lutSmoothstep(0.10, 0.22, s);
+        const gd = (((108 - h + 180) % 360) + 360) % 360 - 180;
+        h = (h + turfM * gd * 0.45 + 360) % 360;
+        s = Math.min(1, s * (1 + turfM * 0.14 + (1 - turfM) * 0.08));
+        v = Math.min(1, v * 1.03);
+      } else if (preset === "derby") {
+        // Derby Dramatic: latar & rumput digelapkan dramatis, jersey merah/oranye/kuning/biru menyala tajam!
+        const turfM = lutHueWindow(h, 114, 42, 18) * lutSmoothstep(0.08, 0.22, s);
+        const kitPop = (lutHueWindow(h, 5, 22, 14) + lutHueWindow(h, 48, 18, 12) + lutHueWindow(h, 215, 24, 14)) * lutSmoothstep(0.28, 0.55, s);
+        s = s * (1 - turfM * 0.26) + kitPop * 0.14;
+        v = Math.max(0, Math.min(1, v - turfM * 0.12 + kitPop * 0.04));
+      } else if (preset === "emerald") {
+        // Emerald Turf: rumput stadion Eropa super hijau tua mewah (~124° emerald)
+        const turfM = lutHueWindow(h, 112, 44, 18) * lutSmoothstep(0.08, 0.20, s) * lutSmoothstep(0.14, 0.30, v);
+        const gd = (((124 - h + 180) % 360) + 360) % 360 - 180;
+        h = (h + turfM * gd * 0.78 + 360) % 360;
+        s = s + turfM * (0.62 - s) * 0.55;
+        v = Math.max(0, Math.min(1, v - turfM * 0.11));
       } else if (preset === "vivid") {
         s = Math.min(1, s * 1.18);
         v = Math.min(1, v * 1.03);
@@ -3945,8 +4088,27 @@ function renderLutToCanvas(canvas, maxLongSide, showOriginalOnly = false) {
         s = Math.min(1, s * 1.10);
       }
       [r, g, b] = hsvToRgbPx(h, Math.max(0, Math.min(1, s)), Math.max(0, Math.min(1, v)));
+      if (preset === "champions") {
+        const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        const shM = 1 - lutSmoothstep(0.04, 0.36, l);
+        r = Math.max(0, r - shM * 0.045);
+        g = Math.max(0, g - shM * 0.015);
+        b = Math.min(1, b + shM * 0.06);
+      }
+    } else if (preset === "floodlight") {
+      // Cold Floodlight: biru es stadion malam + sorotan lampu LED bersih tajam
+      const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const shM = 1 - lutSmoothstep(0.04, 0.38, l);
+      const hiM = lutSmoothstep(0.55, 0.96, l);
+      r = Math.max(0, Math.min(1, r - shM * 0.05 + hiM * 0.03));
+      g = Math.max(0, Math.min(1, g - shM * 0.01 + hiM * 0.055));
+      b = Math.max(0, Math.min(1, b + shM * 0.07 + hiM * 0.08));
+    } else if (preset === "retro90") {
+      // Retro 90s Pitch: film analog Kodak/Fuji — bayangan matte terangkat lembut, highlight emas klasik
+      r = Math.min(1, 0.045 + r * 0.92 + 0.035);
+      g = Math.min(1, 0.040 + g * 0.90 + 0.02);
+      b = Math.min(1, 0.055 + b * 0.84 - 0.015);
     } else if (preset === "night") {
-      // Night Stadium: shadows biru-hitam pekat, highlights lampu terang tajam
       const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
       const shM = 1 - lutSmoothstep(0.05, 0.35, l);
       const hiM = lutSmoothstep(0.55, 0.95, l);
@@ -3954,7 +4116,6 @@ function renderLutToCanvas(canvas, maxLongSide, showOriginalOnly = false) {
       g = Math.max(0, Math.min(1, g - shM * 0.02 + hiM * 0.045));
       b = Math.max(0, Math.min(1, b + shM * 0.025 + hiM * 0.05));
     } else if (preset === "cinema") {
-      // Cinema Moody: teal shadows + amber highlights
       const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
       const shM = 1 - lutSmoothstep(0.05, 0.42, l);
       const hiM = lutSmoothstep(0.50, 0.95, l);
@@ -4473,6 +4634,36 @@ function bindUIEvents() {
       const tile = ev.target.closest("[data-drive-file-id]");
       if (!tile) return;
       openLutEditorFromDrive(tile.dataset.driveFileId, tile.dataset.driveFileSig, tile.dataset.driveFileName);
+    });
+  }
+  if (el.ppMediaTabs) {
+    el.ppMediaTabs.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-pp-tab]");
+      if (!btn) return;
+      switchPpMediaTab(btn.dataset.ppTab);
+    });
+  }
+  if (el.ppVideoGrid) {
+    el.ppVideoGrid.addEventListener("click", (ev) => {
+      const tile = ev.target.closest("[data-video-id]");
+      if (!tile) return;
+      openSlomoPlayer(tile.dataset.videoId, tile.dataset.videoSig, tile.dataset.videoName, tile.dataset.videoDl);
+    });
+  }
+  if (el.btnCloseSlomoPlayer) el.btnCloseSlomoPlayer.addEventListener("click", closeSlomoPlayer);
+  if (el.slomoPlayerModal) {
+    el.slomoPlayerModal.addEventListener("click", (ev) => {
+      if (ev.target === el.slomoPlayerModal) closeSlomoPlayer();
+    });
+  }
+  if (el.slomoSpeedGroup) {
+    el.slomoSpeedGroup.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-vspeed]");
+      if (!btn || !el.slomoVideoEl) return;
+      el.slomoVideoEl.playbackRate = Number(btn.dataset.vspeed || 1);
+      el.slomoSpeedGroup.querySelectorAll("[data-vspeed]").forEach((b) => {
+        b.classList.toggle("is-active", b === btn);
+      });
     });
   }
   if (el.btnPpLoadMore) {
