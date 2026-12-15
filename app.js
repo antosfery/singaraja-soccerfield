@@ -4508,7 +4508,7 @@ async function loadAdminPhotoSessions() {
     if (!resp.ok || !data.ok) throw new Error(data.error || "Gagal memuat sesi foto.");
     state.adminPhotoSessions = data.sessions || [];
     const readyCount = state.adminPhotoSessions.filter((s) => s.status === "ready" && Number(s.progress) >= 100).length;
-    el.adminPhotosSummary.textContent = `${state.adminPhotoSessions.length} sesi foto privat • ${readyCount} siap 100%`;
+    el.adminPhotosSummary.textContent = `${state.adminPhotoSessions.length} sesi foto • ${readyCount} siap 100%`;
     renderAdminPhotoSessions();
   } catch (err) {
     el.adminPhotosList.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
@@ -4557,58 +4557,64 @@ async function handleCreatePhotoSession(ev) {
     el.pTotalFiles.value = "";
     el.pInitStatus.value = "uploading";
     await loadAdminPhotoSessions();
-    showToast("📸 Link foto privat dibuat & otomatis disalin ke clipboard!");
+    showToast("📸 Link foto berhasil dibuat & disalin ke clipboard!");
   } catch (err) {
     el.adminPhotosError.textContent = err.message;
     el.adminPhotosError.classList.remove("hidden");
   } finally {
     el.btnCreatePhotoSession.disabled = false;
-    el.btnCreatePhotoSession.textContent = "📸 Buat Link Foto Privat";
+    el.btnCreatePhotoSession.textContent = "📸 Buat Link Foto";
   }
 }
 
 function renderAdminPhotoSessions() {
   if (!el.adminPhotosList) return;
   if (!state.adminPhotoSessions.length) {
-    el.adminPhotosList.innerHTML = `<div class="empty-state">Belum ada sesi foto privat. Buat di form atas atau langsung dari laptop lapangan.</div>`;
+    el.adminPhotosList.innerHTML = `<div class="empty-state">Belum ada sesi foto. Sesi baru dari bot laptop otomatis muncul di sini.</div>`;
     return;
   }
   el.adminPhotosList.innerHTML = state.adminPhotoSessions.map((s) => {
     const pct = Math.max(0, Math.min(100, Math.round(Number(s.progress || 0))));
     const isReady = s.status === "ready" && pct >= 100;
     const privUrl = buildPrivatePhotoUrl(s.token);
-    const fileTxt = s.total_files > 0 ? ` • ${s.uploaded_count || 0}/${s.total_files} file` : (s.uploaded_count > 0 ? ` • ${s.uploaded_count} file` : "");
+    const fileTxt = s.total_files > 0 ? `${s.uploaded_count || 0}/${s.total_files} file` : (s.uploaded_count > 0 ? `${s.uploaded_count} file` : "");
+    const metaParts = [s.customer_name || "", s.customer_phone || "", fileTxt].filter(Boolean);
     return `
-      <div class="admin-member-card" data-photo-token="${escapeHtml(s.token)}">
-        <div class="admin-member-head">
-          <div>
-            <strong>${escapeHtml(s.date ? formatDateLong(s.date) : "-")} • ${escapeHtml(s.time_range || "-")}</strong>
-            <div class="muted">${escapeHtml(s.customer_name || "Tanpa nama tim")}${s.customer_phone ? ` • ${escapeHtml(s.customer_phone)}` : ""}${fileTxt}</div>
+      <div class="photo-session-card ${isReady ? "is-ready" : "is-uploading"}" data-photo-token="${escapeHtml(s.token)}">
+        <div class="psc-head">
+          <div class="psc-title-wrap">
+            <strong class="psc-date">${escapeHtml(s.date ? formatDateLong(s.date) : "-")}</strong>
+            <span class="psc-time">🕒 ${escapeHtml(s.time_range || "-")} WITA</span>
           </div>
-          <span class="member-role-badge ${isReady ? "is-special" : ""}">
-            ${isReady ? "✅ 100% Siap Dibuka" : `⏳ Upload ${pct}% (Terkunci)`}
+          <span class="psc-status ${isReady ? "is-ready" : "is-uploading"}">
+            ${isReady ? "✅ 100% Siap" : `⏳ ${pct}%`}
           </span>
         </div>
-        <div class="photo-link-box">
-          <span>${escapeHtml(privUrl)}</span>
-          <button type="button" class="btn btn-outline btn-sm" data-p-action="copy">📋 Salin</button>
-          <button type="button" class="btn btn-wa btn-sm" data-p-action="wa">💬 Kirim WA</button>
+
+        <div class="psc-meta">
+          ${metaParts.length ? `<span>${escapeHtml(metaParts.join(" • "))}</span>` : `<span>Sesi Lapangan</span>`}
+          ${s.drive_url
+            ? `<a href="${escapeHtml(s.drive_url)}" target="_blank" rel="noopener" class="psc-drive-link">Buka Drive ↗</a>`
+            : `<span class="psc-drive-wait">Menunggu link Drive...</span>`}
         </div>
-        <div class="muted" style="font-size:0.74rem;">
-          Token: <code>${escapeHtml(s.token)}</code> • Drive: ${
-            s.drive_url
-              ? `<a href="${escapeHtml(s.drive_url)}" target="_blank" rel="noopener" style="color:var(--primary-dark);">Buka Folder Asli ↗</a>`
-              : `<span style="color:#b45309;font-weight:700;">Menunggu link folder Drive...</span>`
-          }${s.note ? ` • ${escapeHtml(s.note)}` : ""}
+
+        <div class="psc-link-pill" title="${escapeHtml(privUrl)}">${escapeHtml(privUrl)}</div>
+
+        <div class="psc-primary-btns">
+          <button type="button" class="btn btn-outline btn-sm psc-btn-full" data-p-action="copy">📋 Salin Link</button>
+          <button type="button" class="btn btn-wa btn-sm psc-btn-full" data-p-action="wa">💬 Kirim WA</button>
         </div>
-        <div class="admin-member-actions" style="flex-wrap:wrap;gap:6px;">
-          <button type="button" class="btn btn-outline btn-sm" data-p-action="setdrive">🔗 ${s.drive_url ? "Ubah Link Drive" : "Isi Link Drive"}</button>
+
+        <div class="psc-tools-grid">
           ${isReady
-            ? `<button type="button" class="btn btn-outline btn-sm" data-p-action="indexfaces">${s.face_indexed_count > 0 ? `🧠 Wajah (${s.face_indexed_count}) • Ulang` : "🧠 Index Wajah (AI)"}</button>
-               <button type="button" class="btn btn-outline btn-sm" data-p-action="lock">🔒 Kunci Lagi (0%)</button>`
-            : `<button type="button" class="btn btn-primary btn-sm" data-p-action="ready">✅ Selesai 100% (Buka Link)</button>`}
-          <button type="button" class="btn btn-outline btn-sm" data-p-action="preview">👁️ Tes Buka</button>
-          <button type="button" class="btn btn-danger-outline btn-sm" data-p-action="delete">Hapus</button>
+            ? `<button type="button" class="psc-tool-btn is-ai" data-p-action="indexfaces">${s.face_indexed_count > 0 ? `🧠 Wajah (${s.face_indexed_count})` : "🧠 Index Wajah AI"}</button>
+               <button type="button" class="psc-tool-btn" data-p-action="preview">👁️ Buka Galeri</button>
+               <button type="button" class="psc-tool-btn" data-p-action="setdrive">🔗 Ubah Drive</button>
+               <button type="button" class="psc-tool-btn" data-p-action="lock">🔒 Kunci (0%)</button>`
+            : `<button type="button" class="psc-tool-btn is-unlock" data-p-action="ready" style="grid-column:1/-1;">✅ Tandai 100% Siap (Buka Link)</button>
+               <button type="button" class="psc-tool-btn" data-p-action="setdrive">🔗 ${s.drive_url ? "Ubah Drive" : "Isi Link Drive"}</button>
+               <button type="button" class="psc-tool-btn" data-p-action="preview">👁️ Tes Buka</button>`}
+          <button type="button" class="psc-tool-btn is-danger" data-p-action="delete" style="grid-column:1/-1;">🗑️ Hapus Sesi Ini</button>
         </div>
       </div>
     `;
@@ -4656,12 +4662,12 @@ async function handleAdminPhotoAction(ev) {
       : `Foto saat ini sedang proses upload ke Google Drive. Begitu mencapai 100%, tombol Google Drive pada link di bawah akan terbuka otomatis.`;
     const msg =
       `Halo${namaLine}! 📸\n` +
-      `Berikut link PRIVAT foto pertandingan Anda di *${APP_CONFIG.arenaName}*:\n\n` +
+      `Berikut link foto pertandingan Anda di *${APP_CONFIG.arenaName}*:\n\n` +
       `📅 Tanggal: ${session.date ? formatDateLong(session.date) : "-"}\n` +
       `🕒 Jam Main: ${session.time_range || "-"} WITA\n\n` +
-      `🔗 Link Foto Privat:\n${privUrl}\n\n` +
+      `🔗 Link Foto:\n${privUrl}\n\n` +
       `${statusLine}\n` +
-      `🔒 Link ini khusus sesi main Anda (foto jam lain tidak ditampilkan). Terima kasih sudah bermain! ⚽`;
+      `Terima kasih sudah bermain! ⚽`;
     const waUrl = session.customer_phone
       ? buildWaUrl(session.customer_phone, msg)
       : `https://wa.me/?text=${encodeURIComponent(msg)}`;
