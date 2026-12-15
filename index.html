@@ -152,7 +152,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261215p" />
+  <link rel="stylesheet" href="./styles.css?v=20261215r" />
 </head>
 <body class="header-over-hero">
   <!-- ========================================================================
@@ -1088,14 +1088,18 @@
 
         <div class="pay-summary-box" id="paySummaryBox"></div>
 
-        <div class="form-row">
-          <label for="payNama" class="field-label">Nama / Nama Tim *</label>
-          <input id="payNama" type="text" required placeholder="Contoh: Budi / Tim Singaraja FC" autocomplete="name" />
-        </div>
+        <div id="payMemberInfoCard" class="pay-member-card hidden"></div>
 
-        <div class="form-row">
-          <label for="payHp" class="field-label">Nomor HP / WhatsApp *</label>
-          <input id="payHp" type="tel" required placeholder="Contoh: 081234567890" autocomplete="tel" />
+        <div id="payManualContactFields">
+          <div class="form-row">
+            <label for="payNama" class="field-label">Nama / Nama Tim *</label>
+            <input id="payNama" type="text" placeholder="Contoh: Budi / Tim Singaraja FC" autocomplete="name" />
+          </div>
+
+          <div class="form-row" style="margin-top:10px;">
+            <label for="payHp" class="field-label">Nomor HP / WhatsApp *</label>
+            <input id="payHp" type="tel" placeholder="Contoh: 081234567890" autocomplete="tel" />
+          </div>
         </div>
 
         <div id="payFormError" class="alert alert-danger hidden"></div>
@@ -1907,6 +1911,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261215q"></script>
+  <script type="module" src="./app.js?v=20261215r"></script>
 </body>
 </html>

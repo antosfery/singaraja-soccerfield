@@ -2417,6 +2417,21 @@ body.has-booking-bar .fab-wa { bottom: 92px; }
   color: #475569;
   margin-top: 2px;
 }
+.pay-member-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  font-size: 0.8rem;
+  color: #14532d;
+}
+.pay-member-card strong {
+  color: #065f46;
+}
 .pay-method-sub {
   font-size: 0.72rem;
   color: #475569;

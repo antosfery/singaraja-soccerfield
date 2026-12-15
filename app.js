@@ -387,6 +387,8 @@ const el = {
   payMethodGrid: document.getElementById("payMethodGrid"),
   payMethodNotice: document.getElementById("payMethodNotice"),
   paySummaryBox: document.getElementById("paySummaryBox"),
+  payMemberInfoCard: document.getElementById("payMemberInfoCard"),
+  payManualContactFields: document.getElementById("payManualContactFields"),
   payNama: document.getElementById("payNama"),
   payHp: document.getElementById("payHp"),
   payFormError: document.getElementById("payFormError"),
@@ -1836,12 +1838,29 @@ function openPaymentModal() {
     }
   }
 
-  // Isi otomatis Nama & No HP dari profil Member agar pelanggan tidak perlu ketik ulang
+  // Otomatis pakai Nama & No HP dari profil Member (tanpa perlu minta ketik ulang!)
+  let hasAutoMemberContact = false;
   if (state.memberUser) {
-    const memberName = state.memberUser.display_name || state.memberUser.username || "";
-    const memberPhone = state.memberUser.phone && state.memberUser.phone !== "-" ? state.memberUser.phone : "";
-    if (!el.payNama.value.trim() && memberName) el.payNama.value = memberName;
-    if (!el.payHp.value.trim() && memberPhone) el.payHp.value = memberPhone;
+    const memberName = (state.memberUser.display_name || state.memberUser.username || "").trim();
+    const memberPhone = (state.memberUser.phone && state.memberUser.phone !== "-") ? String(state.memberUser.phone).trim() : "";
+    if (memberName) el.payNama.value = memberName;
+    if (memberPhone) el.payHp.value = memberPhone;
+    if (memberName.length >= 2 && memberPhone.replace(/\D/g, "").length >= 8) {
+      hasAutoMemberContact = true;
+      if (el.payMemberInfoCard) {
+        el.payMemberInfoCard.innerHTML = `
+          <span>👤 <strong>${escapeHtml(memberName)}</strong> (@${escapeHtml(state.memberUser.username)})</span>
+          <span>📱 <strong>${escapeHtml(memberPhone)}</strong></span>
+        `;
+        el.payMemberInfoCard.classList.remove("hidden");
+      }
+    }
+  }
+  if (!hasAutoMemberContact && el.payMemberInfoCard) {
+    el.payMemberInfoCard.classList.add("hidden");
+  }
+  if (el.payManualContactFields) {
+    el.payManualContactFields.classList.toggle("hidden", hasAutoMemberContact);
   }
 
   renderPaySummaryBox();
@@ -1860,7 +1879,7 @@ function openPaymentModal() {
   clearPaymentTimers();
   showPaymentStep("form");
   el.paymentModal.classList.remove("hidden");
-  if (!el.payNama.value.trim()) el.payNama.focus();
+  if (!hasAutoMemberContact && !el.payNama.value.trim()) el.payNama.focus();
 }
 
 function closePaymentModal() {
