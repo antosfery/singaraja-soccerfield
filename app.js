@@ -3656,7 +3656,7 @@ async function loadPrivatePhotoGallery(token, append = false) {
 function renderPrivatePhotoGallery() {
   if (!el.ppGalleryGrid) return;
   el.ppGalleryGrid.innerHTML = state.ppGalleryFiles.map((f) => `
-    <button type="button" class="pp-photo-tile" data-drive-file-id="${escapeHtml(f.id)}" data-drive-file-name="${escapeHtml(f.name)}" title="Edit LUT: ${escapeHtml(f.name)}">
+    <button type="button" class="pp-photo-tile" data-drive-file-id="${escapeHtml(f.id)}" data-drive-file-sig="${escapeHtml(f.sig || "")}" data-drive-file-name="${escapeHtml(f.name)}" title="Edit LUT: ${escapeHtml(f.name)}">
       <img src="${escapeHtml(f.thumb)}" alt="${escapeHtml(f.name)}" loading="lazy" referrerpolicy="no-referrer" />
       <span class="pp-photo-tile-badge">🎨 LUT</span>
     </button>
@@ -3742,7 +3742,7 @@ function closeLutEditor() {
   state.lutEditor.sourceImg = null;
 }
 
-function openLutEditorFromDrive(fileId, fileName) {
+function openLutEditorFromDrive(fileId, fileSig, fileName) {
   const token = state.privatePhotoToken;
   if (!token || !fileId) return;
   state.lutEditor.fileName = fileName || "foto-singaraja.jpg";
@@ -3758,9 +3758,9 @@ function openLutEditorFromDrive(fileId, fileName) {
   img.onerror = () => {
     el.lutLoadingOverlay.classList.add("hidden");
     closeLutEditor();
-    showToast("Gagal mengambil foto dari Drive. Pastikan folder Drive diset publik (Anyone with the link).");
+    showToast("Gagal mengambil foto dari Drive. Coba refresh halaman dan ulangi.");
   };
-  img.src = `${getVercelApiBase()}/api/photo-sessions?token=${encodeURIComponent(token)}&action=proxy_image&fileId=${encodeURIComponent(fileId)}`;
+  img.src = `${getVercelApiBase()}/api/photo-sessions?token=${encodeURIComponent(token)}&action=proxy_image&fileId=${encodeURIComponent(fileId)}&sig=${encodeURIComponent(fileSig || "")}`;
 }
 
 function openLutEditorFromLocalFile(file) {
@@ -4472,7 +4472,7 @@ function bindUIEvents() {
     el.ppGalleryGrid.addEventListener("click", (ev) => {
       const tile = ev.target.closest("[data-drive-file-id]");
       if (!tile) return;
-      openLutEditorFromDrive(tile.dataset.driveFileId, tile.dataset.driveFileName);
+      openLutEditorFromDrive(tile.dataset.driveFileId, tile.dataset.driveFileSig, tile.dataset.driveFileName);
     });
   }
   if (el.btnPpLoadMore) {

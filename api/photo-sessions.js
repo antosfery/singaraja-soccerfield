@@ -24,6 +24,18 @@ function generateSecureToken() {
   return "ssf_" + crypto.randomBytes(8).toString("hex");
 }
 
+function signPhotoFile(token, fileId) {
+  const secret = String(process.env.SYNC_SECRET || process.env.GOOGLE_DRIVE_API_KEY || "ssf-photo-sig-v1");
+  return crypto.createHmac("sha256", secret).update(`${token}:${fileId}`).digest("hex").slice(0, 20);
+}
+
+function verifyPhotoFileSig(token, fileId, sig) {
+  if (!sig || typeof sig !== "string") return false;
+  const expected = signPhotoFile(token, fileId);
+  if (sig.length !== expected.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
+}
+
 function extractDriveFolderId(rawUrl) {
   const s = String(rawUrl || "").trim();
   if (!s) return "";
@@ -57,7 +69,7 @@ function sanitizePublicSession(token, data) {
   };
 }
 
-async function handleDriveListFiles(sessionData, pageToken, res) {
+async function handleDriveListFiles(token, sessionData, pageToken, res) {
   const apiKey = String(process.env.GOOGLE_DRIVE_API_KEY || "").trim();
   if (!apiKey) {
     return res.status(200).json({
@@ -93,6 +105,7 @@ async function handleDriveListFiles(sessionData, pageToken, res) {
   const files = (gJson.files || []).map((f) => ({
     id: f.id,
     name: f.name || "foto.jpg",
+    sig: signPhotoFile(token, f.id),
     thumb: `https://lh3.googleusercontent.com/d/${encodeURIComponent(f.id)}=w520`
   }));
 
@@ -104,7 +117,7 @@ async function handleDriveListFiles(sessionData, pageToken, res) {
   });
 }
 
-async function handleDriveProxyImage(sessionData, fileId, res) {
+async function handleDriveProxyImage(token, sessionData, fileId, sig, res) {
   const apiKey = String(process.env.GOOGLE_DRIVE_API_KEY || "").trim();
   if (!apiKey) {
     return res.status(503).json({ ok: false, error: "GOOGLE_DRIVE_API_KEY belum dikonfigurasi." });
@@ -117,15 +130,9 @@ async function handleDriveProxyImage(sessionData, fileId, res) {
     return res.status(400).json({ ok: false, error: "Folder sesi tidak valid." });
   }
 
-  // KEAMANAN PRIVAT: Verifikasi file ini BENAR-BENAR berada di dalam folder sesi milik token ini!
-  const metaUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,parents,trashed&supportsAllDrives=true&key=${encodeURIComponent(apiKey)}`;
-  const metaResp = await fetch(metaUrl);
-  const meta = await metaResp.json().catch(() => ({}));
-  if (!metaResp.ok || meta.trashed || !Array.isArray(meta.parents) || !meta.parents.includes(folderId)) {
-    return res.status(403).json({ ok: false, error: "Foto ini tidak termasuk dalam sesi privat Anda." });
-  }
-  if (!String(meta.mimeType || "").startsWith("image/")) {
-    return res.status(400).json({ ok: false, error: "File bukan gambar." });
+  // KEAMANAN PRIVAT: Verifikasi tanda tangan kriptografis HMAC yang diterbitkan list_files khusus folder sesi ini!
+  if (!verifyPhotoFileSig(token, fileId, sig)) {
+    return res.status(403).json({ ok: false, error: "Akses foto tidak valid untuk sesi privat ini." });
   }
 
   // Hemat 95% bandwidth Vercel: ambil resolusi tajam 2048px siap IG (~400-600 KB) dari CDN Google, fallback ke alt=media
@@ -144,7 +151,7 @@ async function handleDriveProxyImage(sessionData, fileId, res) {
 
   const arrBuf = await imgResp.arrayBuffer();
   const buf = Buffer.from(arrBuf);
-  const ct = imgResp.headers.get("content-type") || meta.mimeType || "image/jpeg";
+  const ct = imgResp.headers.get("content-type") || "image/jpeg";
   res.setHeader("Content-Type", ct);
   res.setHeader("Cache-Control", "public, max-age=86400, s-maxage=86400");
   return res.status(200).send(buf);
@@ -181,10 +188,11 @@ module.exports = async function handler(req, res) {
         }
         if (action === "list_files") {
           const pageToken = String(req.query?.pageToken || "").trim();
-          return await handleDriveListFiles(rawData, pageToken, res);
+          return await handleDriveListFiles(publicToken, rawData, pageToken, res);
         }
         const fileId = String(req.query?.fileId || "").trim();
-        return await handleDriveProxyImage(rawData, fileId, res);
+        const sig = String(req.query?.sig || "").trim();
+        return await handleDriveProxyImage(publicToken, rawData, fileId, sig, res);
       }
 
       return res.status(200).json({
