@@ -1,4 +1,4 @@
-const { getDb, setCors, pad2 } = require("./_lib/firebase");
+const { getDb, setCors, pad2, rebuildManualBundle } = require("./_lib/firebase");
 
 const API_BASE = "https://mybossolution.com/openapi/v2";
 
@@ -247,6 +247,17 @@ module.exports = async function handler(req, res) {
         else batch.delete(op.ref);
       }
       await batch.commit();
+    }
+
+    // Pastikan meta/manual_bundle selalu ada (hemat 98% read Firestore saat manual_closures berisi banyak Club 1 Thn!)
+    try {
+      const manBundleRef = db.collection("meta").doc("manual_bundle");
+      const manBundleSnap = await manBundleRef.get();
+      if (!manBundleSnap.exists || forceBundle) {
+        await rebuildManualBundle(db);
+      }
+    } catch (e) {
+      console.warn("sync manual_bundle:", e.message);
     }
 
     // Perbarui meta/sync_status (1 write per eksekusi -> sangat hemat)

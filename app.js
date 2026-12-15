@@ -57,6 +57,11 @@ const state = {
   ppGalleryLoadedToken: null,
   ppGalleryNextPage: null,
   ppGalleryFiles: [],
+  ppSelfieMatches: null, // null | Map<fileId, scorePct>
+  ppLocalFaceCache: {},  // token -> Array<{ id, n, v }>
+  firebaseBooted: false,
+  scheduleListenersAttached: false,
+  adminSyncListenerAttached: false,
   lutEditor: {
     sourceImg: null,
     fileName: "singaraja-soccerfield.jpg",
@@ -193,6 +198,14 @@ const el = {
   ppGalleryGrid: document.getElementById("ppGalleryGrid"),
   btnPpLoadMore: document.getElementById("btnPpLoadMore"),
   ppLocalPhotoInput: document.getElementById("ppLocalPhotoInput"),
+  ppSelfieInput: document.getElementById("ppSelfieInput"),
+  ppSelfieBar: document.getElementById("ppSelfieBar"),
+  ppSelfieThumb: document.getElementById("ppSelfieThumb"),
+  ppSelfieTitle: document.getElementById("ppSelfieTitle"),
+  ppSelfieSub: document.getElementById("ppSelfieSub"),
+  ppSelfieProgWrap: document.getElementById("ppSelfieProgWrap"),
+  ppSelfieProgFill: document.getElementById("ppSelfieProgFill"),
+  btnPpClearSelfie: document.getElementById("btnPpClearSelfie"),
   lutEditorModal: document.getElementById("lutEditorModal"),
   lutEditorTitle: document.getElementById("lutEditorTitle"),
   btnCloseLutEditor: document.getElementById("btnCloseLutEditor"),
@@ -530,6 +543,9 @@ function setActiveView(viewName, scrollToTop = true) {
   } else {
     state.activeView = viewName === "schedule" ? "schedule" : "home";
   }
+  if (state.activeView === "schedule" || state.activeView === "bookings") {
+    ensureScheduleListeners();
+  }
   renderHeaderAndVisibility();
   renderCustomerBookingBar();
   if (state.activeView === "schedule") {
@@ -543,6 +559,16 @@ function setActiveView(viewName, scrollToTop = true) {
   }
 }
 
+async function ensureAppDataBooted() {
+  if (state.firebaseBooted) return;
+  state.firebaseBooted = true;
+  if (state.useFirebase) {
+    await initFirebaseMode();
+  } else {
+    await initPreviewMode();
+  }
+}
+
 async function initApp() {
   el.arenaTitle.textContent = APP_CONFIG.arenaName.toUpperCase();
   el.fabWa.href = buildWaUrl(
@@ -553,19 +579,16 @@ async function initApp() {
   bindUIEvents();
 
   // Cek apakah dibuka via link privat foto (?foto=TOKEN)
+  // HEMAT KUOTA 100%: JANGAN buka listener Firebase kalender saat pelanggan hanya membuka link foto!
   const fotoToken = new URLSearchParams(window.location.search).get("foto");
   if (fotoToken && fotoToken.trim()) {
     if (el.introSplash) el.introSplash.classList.add("is-done");
     openPrivatePhotoPage(fotoToken.trim());
-  } else {
-    runIntroSplash();
+    return;
   }
 
-  if (state.useFirebase) {
-    await initFirebaseMode();
-  } else {
-    await initPreviewMode();
-  }
+  runIntroSplash();
+  await ensureAppDataBooted();
 }
 
 function saveLiveCache() {
@@ -653,10 +676,13 @@ async function initFirebaseMode() {
       if (user && isAdminEmail(user.email)) {
         state.adminUser = { email: user.email || "Admin" };
         state.memberUser = null;
+        ensureScheduleListeners();
+        attachAdminSyncStatusListener();
       } else if (user && isMemberEmail(user.email)) {
         state.adminUser = null;
         state.memberUser = parseMemberFromFirebaseUser(user);
         syncMemberProfileFromServer();
+        ensureScheduleListeners();
       } else {
         state.adminUser = null;
         state.memberUser = null;
@@ -665,57 +691,99 @@ async function initFirebaseMode() {
       renderAll();
     });
 
-    // Hemat 99% read: cukup 1 dokumen meta/upcoming_bundle untuk semua 230+ booking upcoming!
-    let fallbackUpcomingAttached = false;
-    const attachFallbackUpcomingCollection = () => {
-      if (fallbackUpcomingAttached) return;
-      fallbackUpcomingAttached = true;
-      fsMod.onSnapshot(
-        fsMod.collection(state.db, "upcoming_bookings"),
-        (snap) => {
-          state.upcomingMap.clear();
-          snap.forEach((docSnap) => state.upcomingMap.set(docSnap.id, docSnap.data()));
-          recomputeMemberPhones();
-          state.isLoading = false;
-          state.loadError = null;
-          saveLiveCache();
-          renderAll();
-        },
-        (err) => {
-          console.warn("onSnapshot upcoming_bookings:", err);
-          if (state.upcomingMap.size === 0) {
-            state.loadError = "Koneksi jadwal sibuk. Coba muat ulang sebentar lagi.";
-            state.isLoading = false;
-            renderAll();
-          }
-        }
-      );
-    };
+    // Jika user langsung masuk ke tampilan jadwal/booking, pasang listener segera;
+    // jika hanya di Beranda (atau Googlebot), tunggu sampai klik "Cek Jadwal" agar hemat read Firestore!
+    if (state.activeView === "schedule" || state.activeView === "bookings") {
+      ensureScheduleListeners();
+    }
+  } catch (err) {
+    console.error("Firebase SDK init error:", err);
+    if (state.upcomingMap.size === 0) {
+      state.loadError = "Gagal menghubungkan ke Firebase: " + (err.message || err);
+    }
+    state.isLoading = false;
+    renderAll();
+  }
+}
 
+function attachAdminSyncStatusListener() {
+  if (state.adminSyncListenerAttached || !state.db || !state.fbModules?.fs) return;
+  state.adminSyncListenerAttached = true;
+  const fsMod = state.fbModules.fs;
+  fsMod.onSnapshot(
+    fsMod.doc(state.db, "meta", "sync_status"),
+    (docSnap) => {
+      if (docSnap.exists()) {
+        state.syncMeta = docSnap.data();
+        saveLiveCache();
+        renderHeaderAndVisibility();
+      }
+    },
+    (err) => console.warn("onSnapshot meta:", err)
+  );
+}
+
+function ensureScheduleListeners() {
+  if (state.scheduleListenersAttached || !state.useFirebase || !state.db || !state.fbModules?.fs) return;
+  state.scheduleListenersAttached = true;
+  const fsMod = state.fbModules.fs;
+
+  // 1) Hemat 99% read: cukup 1 dokumen meta/upcoming_bundle untuk semua 230+ booking upcoming!
+  let fallbackUpcomingAttached = false;
+  const attachFallbackUpcomingCollection = () => {
+    if (fallbackUpcomingAttached) return;
+    fallbackUpcomingAttached = true;
     fsMod.onSnapshot(
-      fsMod.doc(state.db, "meta", "upcoming_bundle"),
-      (docSnap) => {
-        if (docSnap.exists() && docSnap.data()?.items) {
-          const items = docSnap.data().items;
-          state.upcomingMap.clear();
-          for (const [sid, data] of Object.entries(items)) {
-            state.upcomingMap.set(sid, data);
-          }
-          recomputeMemberPhones();
-          state.isLoading = false;
-          state.loadError = null;
-          saveLiveCache();
-          renderAll();
-        } else {
-          attachFallbackUpcomingCollection();
-        }
+      fsMod.collection(state.db, "upcoming_bookings"),
+      (snap) => {
+        state.upcomingMap.clear();
+        snap.forEach((docSnap) => state.upcomingMap.set(docSnap.id, docSnap.data()));
+        recomputeMemberPhones();
+        state.isLoading = false;
+        state.loadError = null;
+        saveLiveCache();
+        renderAll();
       },
       (err) => {
-        console.warn("onSnapshot upcoming_bundle:", err);
-        attachFallbackUpcomingCollection();
+        console.warn("onSnapshot upcoming_bookings:", err);
+        if (state.upcomingMap.size === 0) {
+          state.loadError = "Koneksi jadwal sibuk. Coba muat ulang sebentar lagi.";
+          state.isLoading = false;
+          renderAll();
+        }
       }
     );
+  };
 
+  fsMod.onSnapshot(
+    fsMod.doc(state.db, "meta", "upcoming_bundle"),
+    (docSnap) => {
+      if (docSnap.exists() && docSnap.data()?.items) {
+        const items = docSnap.data().items;
+        state.upcomingMap.clear();
+        for (const [sid, data] of Object.entries(items)) {
+          state.upcomingMap.set(sid, data);
+        }
+        recomputeMemberPhones();
+        state.isLoading = false;
+        state.loadError = null;
+        saveLiveCache();
+        renderAll();
+      } else {
+        attachFallbackUpcomingCollection();
+      }
+    },
+    (err) => {
+      console.warn("onSnapshot upcoming_bundle:", err);
+      attachFallbackUpcomingCollection();
+    }
+  );
+
+  // 2) Hemat 98% read: cukup 1 dokumen meta/manual_bundle untuk seluruh Closed & Club Membership 1 Tahun!
+  let fallbackManualAttached = false;
+  const attachFallbackManualCollection = () => {
+    if (fallbackManualAttached) return;
+    fallbackManualAttached = true;
     fsMod.onSnapshot(
       fsMod.collection(state.db, "manual_closures"),
       (snap) => {
@@ -732,25 +800,41 @@ async function initFirebaseMode() {
         renderAll();
       }
     );
+  };
 
-    fsMod.onSnapshot(
-      fsMod.doc(state.db, "meta", "sync_status"),
-      (docSnap) => {
-        if (docSnap.exists()) {
-          state.syncMeta = docSnap.data();
-          saveLiveCache();
-          renderHeaderAndVisibility();
+  fsMod.onSnapshot(
+    fsMod.doc(state.db, "meta", "manual_bundle"),
+    (docSnap) => {
+      if (docSnap.exists() && docSnap.data()?.items) {
+        const items = docSnap.data().items;
+        state.manualMap.clear();
+        for (const [sid, data] of Object.entries(items)) {
+          state.manualMap.set(sid, data);
         }
-      },
-      (err) => console.warn("onSnapshot meta:", err)
-    );
-  } catch (err) {
-    console.error("Firebase SDK init error:", err);
-    if (state.upcomingMap.size === 0) {
-      state.loadError = "Gagal menghubungkan ke Firebase: " + (err.message || err);
+        state.isLoading = false;
+        saveLiveCache();
+        renderAll();
+      } else {
+        attachFallbackManualCollection();
+      }
+    },
+    (err) => {
+      console.warn("onSnapshot manual_bundle:", err);
+      attachFallbackManualCollection();
     }
-    state.isLoading = false;
-    renderAll();
+  );
+}
+
+async function syncManualBundleOnServer() {
+  try {
+    const token = await getCurrentIdToken();
+    await fetch(`${getVercelApiBase()}/api/club-memberships`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ op: "rebuild_manual_bundle" })
+    });
+  } catch (err) {
+    console.warn("syncManualBundleOnServer:", err);
   }
 }
 
@@ -1876,6 +1960,7 @@ async function handleSubmitClosure(ev) {
           }, { merge: true });
         }
       });
+      syncManualBundleOnServer();
     } else {
       for (const t of targets) {
         if (state.upcomingMap.has(t.slotId)) throw new Error(`Bentrok Booking Upcoming pada ${t.date} ${pad2(t.hour)}:00`);
@@ -1924,6 +2009,7 @@ async function handleDeleteClosure() {
     if (state.useFirebase) {
       const { doc, deleteDoc } = state.fbModules.fs;
       await deleteDoc(doc(state.db, "manual_closures", sid));
+      syncManualBundleOnServer();
     } else {
       state.manualMap.delete(sid);
       savePreviewOverride(sid, null);
@@ -3484,9 +3570,11 @@ function openPrivatePhotoPage(token) {
   state.ppGalleryLoadedToken = null;
   state.ppGalleryNextPage = null;
   state.ppGalleryFiles = [];
+  state.ppSelfieMatches = null;
   const card = el.privatePhotoView.querySelector(".private-photo-card");
   if (card) card.classList.remove("has-gallery");
   if (el.ppGalleryGrid) el.ppGalleryGrid.innerHTML = "";
+  if (el.ppSelfieBar) el.ppSelfieBar.classList.add("hidden");
   if (el.ppGalleryStatus) el.ppGalleryStatus.classList.add("hidden");
   if (el.btnPpLoadMore) el.btnPpLoadMore.classList.add("hidden");
 
@@ -3499,10 +3587,10 @@ function openPrivatePhotoPage(token) {
   stopPrivatePhotoPolling();
   fetchPrivatePhotoSession(token, true);
   state.privatePhotoPollTimer = setInterval(() => {
-    if (state.privatePhotoToken === token) {
+    if (state.privatePhotoToken === token && !document.hidden) {
       fetchPrivatePhotoSession(token, false);
     }
-  }, 5000);
+  }, 7000);
 }
 
 function closePrivatePhotoPage() {
@@ -3510,6 +3598,7 @@ function closePrivatePhotoPage() {
   closeLutEditor();
   state.privatePhotoToken = null;
   state.ppGalleryLoadedToken = null;
+  state.ppSelfieMatches = null;
   if (el.privatePhotoView) el.privatePhotoView.classList.add("hidden");
   document.body.style.overflow = "";
   try {
@@ -3517,6 +3606,7 @@ function closePrivatePhotoPage() {
     u.searchParams.delete("foto");
     window.history.replaceState({}, "", u.pathname + u.search + u.hash);
   } catch {}
+  ensureAppDataBooted();
 }
 
 async function fetchPrivatePhotoSession(token, isInitial = false) {
@@ -3655,12 +3745,294 @@ async function loadPrivatePhotoGallery(token, append = false) {
 
 function renderPrivatePhotoGallery() {
   if (!el.ppGalleryGrid) return;
-  el.ppGalleryGrid.innerHTML = state.ppGalleryFiles.map((f) => `
-    <button type="button" class="pp-photo-tile" data-drive-file-id="${escapeHtml(f.id)}" data-drive-file-sig="${escapeHtml(f.sig || "")}" data-drive-file-name="${escapeHtml(f.name)}" title="Edit LUT: ${escapeHtml(f.name)}">
-      <img src="${escapeHtml(f.thumb)}" alt="${escapeHtml(f.name)}" loading="lazy" referrerpolicy="no-referrer" />
-      <span class="pp-photo-tile-badge">🎨 LUT</span>
-    </button>
-  `).join("");
+  const matches = state.ppSelfieMatches;
+  let list = state.ppGalleryFiles;
+  if (matches instanceof Map) {
+    list = state.ppGalleryFiles
+      .filter((f) => matches.has(f.id))
+      .sort((a, b) => (matches.get(b.id) || 0) - (matches.get(a.id) || 0));
+    if (el.btnPpLoadMore) el.btnPpLoadMore.classList.add("hidden");
+    if (!list.length) {
+      el.ppGalleryGrid.innerHTML = `<div class="pp-gallery-status" style="grid-column:1/-1;">Tidak ditemukan foto yang cocok dengan selfie ini. Coba foto wajah lebih terang &amp; menghadap depan, atau klik "✕ Semua".</div>`;
+      return;
+    }
+  } else if (el.btnPpLoadMore) {
+    el.btnPpLoadMore.classList.toggle("hidden", !state.ppGalleryNextPage);
+  }
+
+  el.ppGalleryGrid.innerHTML = list.map((f) => {
+    const pct = matches instanceof Map ? matches.get(f.id) : null;
+    return `
+      <button type="button" class="pp-photo-tile" data-drive-file-id="${escapeHtml(f.id)}" data-drive-file-sig="${escapeHtml(f.sig || "")}" data-drive-file-name="${escapeHtml(f.name)}" title="Edit LUT: ${escapeHtml(f.name)}">
+        <img src="${escapeHtml(f.thumb)}" alt="${escapeHtml(f.name)}" loading="lazy" referrerpolicy="no-referrer" />
+        ${pct ? `<span class="pp-match-badge">✓ ${pct}%</span>` : ""}
+        <span class="pp-photo-tile-badge">🎨 LUT</span>
+      </button>
+    `;
+  }).join("");
+}
+
+// ============================================================================
+// PENCARIAN FOTO WAJAH SELFIE AI (100% LOKAL DI BROWSER — 0 MB KUOTA VERCEL!)
+// ============================================================================
+
+const FACE_API_CDN = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.14/dist/face-api.js";
+const FACE_API_MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.14/model";
+let _faceApiReadyPromise = null;
+
+function ensureFaceApiLoaded() {
+  if (_faceApiReadyPromise) return _faceApiReadyPromise;
+  _faceApiReadyPromise = (async () => {
+    if (!window.faceapi) {
+      await new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = FACE_API_CDN;
+        s.async = true;
+        s.onload = resolve;
+        s.onerror = () => reject(new Error("Gagal memuat library AI Wajah dari CDN."));
+        document.head.appendChild(s);
+      });
+    }
+    const fa = window.faceapi;
+    if (!fa) throw new Error("AI Pengenal Wajah tidak tersedia di browser ini.");
+    await Promise.all([
+      fa.nets.tinyFaceDetector.loadFromUri(FACE_API_MODEL_URL),
+      fa.nets.faceLandmark68TinyNet.loadFromUri(FACE_API_MODEL_URL),
+      fa.nets.faceRecognitionNet.loadFromUri(FACE_API_MODEL_URL)
+    ]);
+    return fa;
+  })().catch((err) => {
+    _faceApiReadyPromise = null;
+    throw err;
+  });
+  return _faceApiReadyPromise;
+}
+
+function encodeDescriptorInt8(desc) {
+  const bytes = new Uint8Array(128);
+  for (let i = 0; i < 128; i++) {
+    const q = Math.max(-127, Math.min(127, Math.round((desc[i] || 0) * 250)));
+    bytes[i] = q & 0xff;
+  }
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+function decodeDescriptorInt8(b64) {
+  const bin = atob(b64);
+  const out = new Float32Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    const u = bin.charCodeAt(i);
+    const s = u > 127 ? u - 256 : u;
+    out[i] = s / 250;
+  }
+  return out;
+}
+
+function faceEuclideanDist(a, b) {
+  let sum = 0;
+  const len = Math.min(a.length, b.length);
+  for (let i = 0; i < len; i++) {
+    const diff = a[i] - b[i];
+    sum += diff * diff;
+  }
+  return Math.sqrt(sum);
+}
+
+function loadCorsImage(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.referrerPolicy = "no-referrer";
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = url;
+  });
+}
+
+function clearCustomerSelfieFilter() {
+  state.ppSelfieMatches = null;
+  if (el.ppSelfieBar) el.ppSelfieBar.classList.add("hidden");
+  renderPrivatePhotoGallery();
+}
+
+async function handleCustomerSelfieFile(file) {
+  const token = state.privatePhotoToken;
+  if (!file || !token) return;
+
+  const selfieUrl = URL.createObjectURL(file);
+  if (el.ppSelfieThumb) el.ppSelfieThumb.src = selfieUrl;
+  if (el.ppSelfieBar) el.ppSelfieBar.classList.remove("hidden");
+  if (el.ppSelfieTitle) el.ppSelfieTitle.textContent = "Menyiapkan AI Pengenal Wajah...";
+  if (el.ppSelfieSub) el.ppSelfieSub.textContent = "Selfie diproses 100% lokal di HP Anda (tidak dikirim ke server).";
+  if (el.ppSelfieProgWrap) el.ppSelfieProgWrap.classList.remove("hidden");
+  if (el.ppSelfieProgFill) el.ppSelfieProgFill.style.width = "12%";
+
+  try {
+    const fa = await ensureFaceApiLoaded();
+    if (el.ppSelfieTitle) el.ppSelfieTitle.textContent = "Mendeteksi wajah pada selfie Anda...";
+    if (el.ppSelfieProgFill) el.ppSelfieProgFill.style.width = "30%";
+
+    const selfieImg = await new Promise((resolve, reject) => {
+      const im = new Image();
+      im.onload = () => resolve(im);
+      im.onerror = reject;
+      im.src = selfieUrl;
+    });
+
+    const detOpts = new fa.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.35 });
+    const selfieDet = await fa.detectSingleFace(selfieImg, detOpts).withFaceLandmarks(true).withFaceDescriptor();
+    if (!selfieDet || !selfieDet.descriptor) {
+      throw new Error("Wajah tidak terdeteksi di foto selfie. Coba foto wajah lebih jelas & terang.");
+    }
+    const queryDesc = selfieDet.descriptor;
+
+    // 1) Cek apakah sesi ini sudah memiliki Index Wajah instan (~60 KB, <0.05 detik!)
+    if (el.ppSelfieTitle) el.ppSelfieTitle.textContent = "Mencocokkan wajah dengan foto sesi Anda...";
+    if (el.ppSelfieProgFill) el.ppSelfieProgFill.style.width = "55%";
+
+    let indexedFaces = state.ppLocalFaceCache[token] || null;
+    if (!indexedFaces) {
+      const idxResp = await fetch(`${getVercelApiBase()}/api/photo-sessions?token=${encodeURIComponent(token)}&action=face_index`);
+      const idxData = await idxResp.json().catch(() => ({}));
+      if (idxResp.ok && idxData.ok && idxData.indexed && Array.isArray(idxData.faces) && idxData.faces.length > 0) {
+        indexedFaces = idxData.faces;
+        state.ppLocalFaceCache[token] = indexedFaces;
+      }
+    }
+
+    // Pastikan seluruh daftar file sesi (untuk menampilkan foto yg cocok di luar 36 foto pertama) sudah dimuat
+    const allResp = await fetch(`${getVercelApiBase()}/api/photo-sessions?token=${encodeURIComponent(token)}&action=list_files&all=1`);
+    const allData = await allResp.json().catch(() => ({}));
+    if (allResp.ok && allData.ok && Array.isArray(allData.files) && allData.files.length > state.ppGalleryFiles.length) {
+      state.ppGalleryFiles = allData.files;
+      state.ppGalleryNextPage = allData.nextPageToken || null;
+    }
+
+    const THRESHOLD = 0.56;
+    const matchMap = new Map();
+
+    if (indexedFaces && indexedFaces.length > 0) {
+      // SUPER INSTAN (< 30 ms): cocokkan 128 angka lokal!
+      for (const item of indexedFaces) {
+        if (!item.id || !item.v) continue;
+        const vec = decodeDescriptorInt8(item.v);
+        const dist = faceEuclideanDist(queryDesc, vec);
+        if (dist <= THRESHOLD) {
+          const scorePct = Math.max(60, Math.min(99, Math.round((1 - dist / 0.85) * 100)));
+          if (!matchMap.has(item.id) || scorePct > matchMap.get(item.id)) {
+            matchMap.set(item.id, scorePct);
+          }
+        }
+      }
+      if (el.ppSelfieProgFill) el.ppSelfieProgFill.style.width = "100%";
+    } else {
+      // Fallback otomatis jika Admin belum klik "Index Wajah": scan thumbnail lh3 langsung dari Google CDN (0 MB Vercel!)
+      const scanFiles = state.ppGalleryFiles.slice(0, 180);
+      const scannedCache = [];
+      const scanOpts = new fa.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.38 });
+      state.ppSelfieMatches = matchMap;
+
+      for (let i = 0; i < scanFiles.length; i++) {
+        const f = scanFiles[i];
+        const pct = Math.round(((i + 1) / Math.max(1, scanFiles.length)) * 100);
+        if (el.ppSelfieTitle) el.ppSelfieTitle.textContent = `Memindai foto ${i + 1}/${scanFiles.length} (${matchMap.size} cocok)...`;
+        if (el.ppSelfieProgFill) el.ppSelfieProgFill.style.width = `${pct}%`;
+        try {
+          const im = await loadCorsImage(`https://lh3.googleusercontent.com/d/${encodeURIComponent(f.id)}=w480`);
+          const dets = await fa.detectAllFaces(im, scanOpts).withFaceLandmarks(true).withFaceDescriptors();
+          for (const det of dets) {
+            scannedCache.push({ id: f.id, n: f.name, v: encodeDescriptorInt8(det.descriptor) });
+            const dist = faceEuclideanDist(queryDesc, det.descriptor);
+            if (dist <= THRESHOLD) {
+              const scorePct = Math.max(60, Math.min(99, Math.round((1 - dist / 0.85) * 100)));
+              if (!matchMap.has(f.id) || scorePct > matchMap.get(f.id)) {
+                matchMap.set(f.id, scorePct);
+                renderPrivatePhotoGallery();
+              }
+            }
+          }
+        } catch {}
+      }
+      if (scannedCache.length > 0) state.ppLocalFaceCache[token] = scannedCache;
+    }
+
+    state.ppSelfieMatches = matchMap;
+    renderPrivatePhotoGallery();
+    if (el.ppSelfieProgWrap) el.ppSelfieProgWrap.classList.add("hidden");
+    if (el.ppSelfieTitle) {
+      el.ppSelfieTitle.textContent = matchMap.size > 0
+        ? `✨ Ditemukan ${matchMap.size} foto wajah Anda!`
+        : "Belum ada foto wajah yang cocok.";
+    }
+    if (el.ppSelfieSub) {
+      el.ppSelfieSub.textContent = matchMap.size > 0
+        ? "Diurutkan dari yang paling mirip. Ketuk foto mana saja untuk edit LUT 4K!"
+        : "Coba pakai selfie lain yang lebih terang atau klik '✕ Semua'.";
+    }
+  } catch (err) {
+    if (el.ppSelfieProgWrap) el.ppSelfieProgWrap.classList.add("hidden");
+    if (el.ppSelfieTitle) el.ppSelfieTitle.textContent = "Pencarian Wajah Gagal";
+    if (el.ppSelfieSub) el.ppSelfieSub.textContent = err.message || "Gagal memproses foto selfie.";
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(selfieUrl), 15000);
+  }
+}
+
+async function runAdminFaceIndexing(tokenKey, btn) {
+  const origText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "🧠 Memuat AI...";
+  try {
+    const fa = await ensureFaceApiLoaded();
+    btn.textContent = "🧠 Ambil daftar foto...";
+    const listResp = await fetch(`${getVercelApiBase()}/api/photo-sessions?token=${encodeURIComponent(tokenKey)}&action=list_files&all=1`, {
+      cache: "no-store"
+    });
+    const listData = await listResp.json().catch(() => ({}));
+    if (!listResp.ok || !listData.ok || !Array.isArray(listData.files)) {
+      throw new Error(listData.error || "Gagal membaca daftar foto dari Google Drive.");
+    }
+    const files = listData.files;
+    if (!files.length) throw new Error("Folder belum memiliki file foto.");
+
+    const opts = new fa.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.38 });
+    const faces = [];
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      btn.textContent = `🧠 Scan ${i + 1}/${files.length} (${faces.length} wajah)`;
+      try {
+        const im = await loadCorsImage(`https://lh3.googleusercontent.com/d/${encodeURIComponent(f.id)}=w640`);
+        const dets = await fa.detectAllFaces(im, opts).withFaceLandmarks(true).withFaceDescriptors();
+        for (const det of dets) {
+          faces.push({ id: f.id, n: f.name, v: encodeDescriptorInt8(det.descriptor) });
+        }
+      } catch {}
+    }
+
+    btn.textContent = "🧠 Menyimpan index...";
+    const idToken = await getCurrentIdToken();
+    const saveResp = await fetch(`${getVercelApiBase()}/api/photo-sessions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
+      body: JSON.stringify({
+        op: "save_face_index",
+        token: tokenKey,
+        total_photos: files.length,
+        faces
+      })
+    });
+    const saveData = await saveResp.json().catch(() => ({}));
+    if (!saveResp.ok || !saveData.ok) throw new Error(saveData.error || "Gagal menyimpan index wajah.");
+
+    await loadAdminPhotoSessions();
+    showToast(`✅ Selesai! ${saveData.total_faces} wajah dari ${files.length} foto terindeks — pelanggan kini bisa Cari Selfie < 1 detik!`);
+  } catch (err) {
+    showToast(err.message || "Gagal membuat index wajah.");
+    btn.disabled = false;
+    btn.textContent = origText;
+  }
 }
 
 // ============================================================================
@@ -3754,19 +4126,30 @@ function openLutEditorFromDrive(fileId, fileSig, fileName) {
   state.lutEditor.fileName = fileName || "foto-singaraja.jpg";
   openLutEditorModalShell(`Edit LUT: ${state.lutEditor.fileName}`, "Mengambil foto Ultra-HD 4K dari Google Drive...");
 
+  // HEMAT 100% BANDWIDTH VERCEL: ambil langsung dari CDN Google (lh3, CORS *) -> fallback proxy hanya jika gagal!
+  const directUrl = `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w3840`;
+  const fallbackUrl = `${getVercelApiBase()}/api/photo-sessions?token=${encodeURIComponent(token)}&action=proxy_image&fileId=${encodeURIComponent(fileId)}&sig=${encodeURIComponent(fileSig || "")}`;
+
+  let triedFallback = false;
   const img = new Image();
   img.crossOrigin = "anonymous";
+  img.referrerPolicy = "no-referrer";
   img.onload = () => {
     state.lutEditor.sourceImg = img;
     el.lutLoadingOverlay.classList.add("hidden");
     scheduleLutRender();
   };
   img.onerror = () => {
+    if (!triedFallback) {
+      triedFallback = true;
+      img.src = fallbackUrl;
+      return;
+    }
     el.lutLoadingOverlay.classList.add("hidden");
     closeLutEditor();
     showToast("Gagal mengambil foto dari Drive. Coba refresh halaman dan ulangi.");
   };
-  img.src = `${getVercelApiBase()}/api/photo-sessions?token=${encodeURIComponent(token)}&action=proxy_image&fileId=${encodeURIComponent(fileId)}&sig=${encodeURIComponent(fileSig || "")}`;
+  img.src = directUrl;
 }
 
 function openLutEditorFromLocalFile(file) {
@@ -4221,7 +4604,8 @@ function renderAdminPhotoSessions() {
         <div class="admin-member-actions" style="flex-wrap:wrap;gap:6px;">
           <button type="button" class="btn btn-outline btn-sm" data-p-action="setdrive">🔗 ${s.drive_url ? "Ubah Link Drive" : "Isi Link Drive"}</button>
           ${isReady
-            ? `<button type="button" class="btn btn-outline btn-sm" data-p-action="lock">🔒 Kunci Lagi (0%)</button>`
+            ? `<button type="button" class="btn btn-outline btn-sm" data-p-action="indexfaces">${s.face_indexed_count > 0 ? `🧠 Wajah (${s.face_indexed_count}) • Ulang` : "🧠 Index Wajah (AI)"}</button>
+               <button type="button" class="btn btn-outline btn-sm" data-p-action="lock">🔒 Kunci Lagi (0%)</button>`
             : `<button type="button" class="btn btn-primary btn-sm" data-p-action="ready">✅ Selesai 100% (Buka Link)</button>`}
           <button type="button" class="btn btn-outline btn-sm" data-p-action="preview">👁️ Tes Buka</button>
           <button type="button" class="btn btn-danger-outline btn-sm" data-p-action="delete">Hapus</button>
@@ -4256,6 +4640,11 @@ async function handleAdminPhotoAction(ev) {
   if (act === "preview") {
     el.adminPhotosModal.classList.add("hidden");
     openPrivatePhotoPage(tokenKey);
+    return;
+  }
+
+  if (act === "indexfaces") {
+    await runAdminFaceIndexing(tokenKey, btn);
     return;
   }
 
@@ -4547,6 +4936,16 @@ function bindUIEvents() {
       if (f) openLutEditorFromLocalFile(f);
       ev.target.value = "";
     });
+  }
+  if (el.ppSelfieInput) {
+    el.ppSelfieInput.addEventListener("change", (ev) => {
+      const f = ev.target.files?.[0];
+      if (f) handleCustomerSelfieFile(f);
+      ev.target.value = "";
+    });
+  }
+  if (el.btnPpClearSelfie) {
+    el.btnPpClearSelfie.addEventListener("click", clearCustomerSelfieFilter);
   }
   if (el.btnCloseLutEditor) el.btnCloseLutEditor.addEventListener("click", closeLutEditor);
   if (el.lutEditorModal) {

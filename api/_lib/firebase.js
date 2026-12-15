@@ -88,6 +88,20 @@ function formatRp(num) {
   return "Rp " + Number(num || 0).toLocaleString("id-ID");
 }
 
+async function rebuildManualBundle(db) {
+  const snap = await db.collection("manual_closures").get();
+  const items = {};
+  snap.forEach((doc) => {
+    items[doc.id] = doc.data() || {};
+  });
+  await db.collection("meta").doc("manual_bundle").set({
+    updated_at: new Date().toISOString(),
+    total_manual: Object.keys(items).length,
+    items
+  });
+  return Object.keys(items).length;
+}
+
 async function finalizeOrderPaid(db, orderId, orderData, midtransPayload = {}) {
   const nowIso = new Date().toISOString();
   const slots = Array.isArray(orderData.slots) ? orderData.slots : [];
@@ -126,6 +140,7 @@ async function finalizeOrderPaid(db, orderId, orderData, midtransPayload = {}) {
   }, { merge: true });
 
   await batch.commit();
+  try { await rebuildManualBundle(db); } catch (e) { console.warn("rebuildManualBundle:", e.message); }
 }
 
 async function releaseOrderHolds(db, orderId, orderData, newStatus) {
@@ -144,6 +159,7 @@ async function releaseOrderHolds(db, orderId, orderData, newStatus) {
   }, { merge: true });
 
   await batch.commit();
+  try { await rebuildManualBundle(db); } catch (e) { console.warn("rebuildManualBundle:", e.message); }
 }
 
 module.exports = {
@@ -158,5 +174,6 @@ module.exports = {
   pad2,
   formatRp,
   finalizeOrderPaid,
-  releaseOrderHolds
+  releaseOrderHolds,
+  rebuildManualBundle
 };

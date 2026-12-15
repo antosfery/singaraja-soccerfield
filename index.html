@@ -152,7 +152,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261215f" />
+  <link rel="stylesheet" href="./styles.css?v=20261215g" />
 </head>
 <body class="header-over-hero">
   <!-- ========================================================================
@@ -1628,18 +1628,38 @@
             </svg>
           </a>
 
-          <!-- Galeri Preview Privat + Editor LUT (Khusus Jam Main Ini!) -->
+          <!-- Galeri Preview Privat + Cari Selfie AI + Editor LUT (Khusus Jam Main Ini!) -->
           <div id="ppGallerySection" class="pp-gallery-section">
             <div class="pp-gallery-head">
               <div>
                 <h4>🎨 Pilih Foto &amp; Edit LUT Instan</h4>
-                <span id="ppGallerySub">Ketuk foto di bawah untuk ubah warna LUT, crop IG, &amp; unduh HD.</span>
+                <span id="ppGallerySub">Cari wajah Anda pakai selfie atau ketuk foto untuk edit LUT 4K &amp; unduh HD.</span>
               </div>
-              <label class="pp-local-pick-btn" title="Edit foto dari galeri HP/Laptop">
-                <span>📁 Foto HP</span>
-                <input id="ppLocalPhotoInput" type="file" accept="image/*" hidden />
-              </label>
+              <div class="pp-gallery-head-actions">
+                <label class="pp-selfie-pick-btn" id="btnPpSelfieTrigger" title="Cari otomatis semua foto wajah Anda di sesi ini">
+                  <span>🤳 Cari Foto Saya</span>
+                  <input id="ppSelfieInput" type="file" accept="image/*" capture="user" hidden />
+                </label>
+                <label class="pp-local-pick-btn" title="Edit foto dari galeri HP/Laptop">
+                  <span>📁 Foto HP</span>
+                  <input id="ppLocalPhotoInput" type="file" accept="image/*" hidden />
+                </label>
+              </div>
             </div>
+
+            <!-- Bar Status Pencarian Wajah Selfie -->
+            <div id="ppSelfieBar" class="pp-selfie-bar hidden">
+              <img id="ppSelfieThumb" class="pp-selfie-thumb" src="" alt="Selfie Anda" />
+              <div class="pp-selfie-info">
+                <strong id="ppSelfieTitle">Memuat AI Pengenal Wajah...</strong>
+                <span id="ppSelfieSub">Foto selfie diproses lokal di HP Anda (100% privat, tidak di-upload ke server).</span>
+                <div id="ppSelfieProgWrap" class="pp-bar-track hidden" style="height:7px;margin-top:6px;">
+                  <div id="ppSelfieProgFill" class="pp-bar-fill" style="width:0%;"></div>
+                </div>
+              </div>
+              <button type="button" id="btnPpClearSelfie" class="btn btn-outline-light btn-sm">✕ Semua</button>
+            </div>
+
             <div id="ppGalleryStatus" class="pp-gallery-status hidden"></div>
             <div id="ppGalleryGrid" class="pp-gallery-grid"></div>
             <button id="btnPpLoadMore" type="button" class="btn btn-outline-light btn-block hidden" style="margin-top:10px;">
@@ -1818,6 +1838,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261215f"></script>
+  <script type="module" src="./app.js?v=20261215g"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 const admin = require("firebase-admin");
-const { getDb, setCors, pad2 } = require("./_lib/firebase");
+const { getDb, setCors, pad2, rebuildManualBundle } = require("./_lib/firebase");
 
 const ADMIN_EMAILS = ["antosfery@gmail.com"];
 const HARI_NAMES = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
@@ -122,8 +122,15 @@ module.exports = async function handler(req, res) {
           removedSlots.push(doc.id);
         });
         await batch.commit();
+        try { await rebuildManualBundle(db); } catch (e) { console.warn("rebuildManualBundle:", e.message); }
 
         return res.status(200).json({ ok: true, removed_date: dateStr, removed_slots: removedSlots });
+      }
+
+      // 1b) Sinkronkan ulang meta/manual_bundle setelah Admin ubah manual_closures
+      if (op === "rebuild_manual_bundle") {
+        const total = await rebuildManualBundle(db);
+        return res.status(200).json({ ok: true, total_manual: total });
       }
 
       // 2) Hapus seluruh kontrak Club Membership & seluruh slot masa depannya
@@ -141,6 +148,7 @@ module.exports = async function handler(req, res) {
           await batch.commit();
         }
         await clubCol.doc(clubId).delete();
+        try { await rebuildManualBundle(db); } catch (e) { console.warn("rebuildManualBundle:", e.message); }
         return res.status(200).json({ ok: true, deleted_club_id: clubId, removed_slots_count: refs.length });
       }
 
@@ -246,6 +254,8 @@ module.exports = async function handler(req, res) {
         }
         await batch.commit();
       }
+
+      try { await rebuildManualBundle(db); } catch (e) { console.warn("rebuildManualBundle:", e.message); }
 
       return res.status(200).json({
         ok: true,

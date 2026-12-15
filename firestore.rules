@@ -42,10 +42,10 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Metadata sinkronisasi & bundle upcoming ringkas
+    // Metadata sinkronisasi & bundle ringkas (upcoming_bundle + manual_bundle)
     match /meta/{docId} {
       allow read: if true;
-      allow write: if false;
+      allow write: if docId == "manual_bundle" && isAdmin();
     }
 
     // Profil Member (hanya pemilik akun atau Admin yang bisa baca/tulis)

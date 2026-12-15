@@ -65,11 +65,12 @@ function sanitizePublicSession(token, data) {
     drive_url: isReady ? String(data.drive_url) : null,
     drive_gallery_enabled: isReady && hasFolderId && hasDriveKey,
     has_folder_id: isReady && hasFolderId,
+    face_indexed_count: Number(data.face_indexed_count || 0),
     updated_at: data.updated_at || ""
   };
 }
 
-async function handleDriveListFiles(token, sessionData, pageToken, res) {
+async function handleDriveListFiles(token, sessionData, pageToken, loadAll, res) {
   const apiKey = String(process.env.GOOGLE_DRIVE_API_KEY || "").trim();
   if (!apiKey) {
     return res.status(200).json({
@@ -84,36 +85,47 @@ async function handleDriveListFiles(token, sessionData, pageToken, res) {
   }
 
   const q = `'${folderId}' in parents and trashed = false and mimeType contains 'image/'`;
-  const params = new URLSearchParams({
-    q,
-    fields: "nextPageToken,files(id,name,mimeType,size)",
-    orderBy: "name",
-    pageSize: "36",
-    supportsAllDrives: "true",
-    includeItemsFromAllDrives: "true",
-    key: apiKey
-  });
-  if (pageToken) params.set("pageToken", pageToken);
+  const allFiles = [];
+  let curPageToken = pageToken || "";
+  let nextPageToken = null;
+  const maxPages = loadAll ? 6 : 1; // all=1 bisa ambil hingga ~600 foto untuk index wajah cepat!
 
-  const gResp = await fetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`);
-  const gJson = await gResp.json().catch(() => ({}));
-  if (!gResp.ok) {
-    const msg = gJson?.error?.message || `Google Drive API error (${gResp.status})`;
-    return res.status(502).json({ ok: false, error: msg });
+  for (let p = 0; p < maxPages; p++) {
+    const params = new URLSearchParams({
+      q,
+      fields: "nextPageToken,files(id,name,mimeType,size)",
+      orderBy: "name",
+      pageSize: loadAll ? "100" : "36",
+      supportsAllDrives: "true",
+      includeItemsFromAllDrives: "true",
+      key: apiKey
+    });
+    if (curPageToken) params.set("pageToken", curPageToken);
+
+    const gResp = await fetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`);
+    const gJson = await gResp.json().catch(() => ({}));
+    if (!gResp.ok) {
+      const msg = gJson?.error?.message || `Google Drive API error (${gResp.status})`;
+      return res.status(502).json({ ok: false, error: msg });
+    }
+    for (const f of (gJson.files || [])) {
+      allFiles.push({
+        id: f.id,
+        name: f.name || "foto.jpg",
+        sig: signPhotoFile(token, f.id),
+        thumb: `https://lh3.googleusercontent.com/d/${encodeURIComponent(f.id)}=w520`
+      });
+    }
+    nextPageToken = gJson.nextPageToken || null;
+    if (!nextPageToken) break;
+    curPageToken = nextPageToken;
   }
 
-  const files = (gJson.files || []).map((f) => ({
-    id: f.id,
-    name: f.name || "foto.jpg",
-    sig: signPhotoFile(token, f.id),
-    thumb: `https://lh3.googleusercontent.com/d/${encodeURIComponent(f.id)}=w520`
-  }));
-
-  res.setHeader("Cache-Control", "public, max-age=120");
+  res.setHeader("Cache-Control", "public, max-age=60, s-maxage=300, stale-while-revalidate=300");
   return res.status(200).json({
     ok: true,
-    files,
-    nextPageToken: gJson.nextPageToken || null
+    files: allFiles,
+    nextPageToken
   });
 }
 
@@ -153,7 +165,7 @@ async function handleDriveProxyImage(token, sessionData, fileId, sig, res) {
   const buf = Buffer.from(arrBuf);
   const ct = imgResp.headers.get("content-type") || "image/jpeg";
   res.setHeader("Content-Type", ct);
-  res.setHeader("Cache-Control", "public, max-age=86400, s-maxage=86400");
+  res.setHeader("Cache-Control", "public, max-age=86400, s-maxage=604800");
   return res.status(200).send(buf);
 }
 
@@ -182,19 +194,42 @@ module.exports = async function handler(req, res) {
       const pubSession = sanitizePublicSession(publicToken, rawData);
       const action = String(req.query?.action || "").trim().toLowerCase();
 
-      if (action === "list_files" || action === "proxy_image") {
+      if (action === "list_files" || action === "proxy_image" || action === "face_index") {
         if (pubSession.status !== "ready" || !pubSession.drive_url) {
           return res.status(403).json({ ok: false, error: "Foto masih dalam proses upload (belum 100%)." });
         }
         if (action === "list_files") {
           const pageToken = String(req.query?.pageToken || "").trim();
-          return await handleDriveListFiles(publicToken, rawData, pageToken, res);
+          const loadAll = String(req.query?.all || "") === "1";
+          return await handleDriveListFiles(publicToken, rawData, pageToken, loadAll, res);
+        }
+        if (action === "face_index") {
+          const idxSnap = await col.doc(publicToken).collection("extra").doc("face_index").get();
+          res.setHeader("Cache-Control", "public, max-age=120, s-maxage=3600, stale-while-revalidate=600");
+          if (!idxSnap.exists) {
+            return res.status(200).json({ ok: true, indexed: false, faces: [] });
+          }
+          const idxData = idxSnap.data() || {};
+          return res.status(200).json({
+            ok: true,
+            indexed: true,
+            total_photos: Number(idxData.total_photos || 0),
+            total_faces: Number(idxData.total_faces || 0),
+            updated_at: idxData.updated_at || "",
+            faces: Array.isArray(idxData.faces) ? idxData.faces : []
+          });
         }
         const fileId = String(req.query?.fileId || "").trim();
         const sig = String(req.query?.sig || "").trim();
         return await handleDriveProxyImage(publicToken, rawData, fileId, sig, res);
       }
 
+      // Edge CDN cache: 100 HP polling bersamaan hanya = 1 Firestore read tiap 5 detik!
+      if (pubSession.status === "ready") {
+        res.setHeader("Cache-Control", "public, max-age=15, s-maxage=60, stale-while-revalidate=120");
+      } else {
+        res.setHeader("Cache-Control", "public, max-age=0, s-maxage=5, stale-while-revalidate=5");
+      }
       return res.status(200).json({
         ok: true,
         session: pubSession
@@ -226,8 +261,43 @@ module.exports = async function handler(req, res) {
       if (op === "delete") {
         const token = String(body.token || "").trim();
         if (!token) return res.status(400).json({ error: "Token wajib diisi." });
+        try { await col.doc(token).collection("extra").doc("face_index").delete(); } catch {}
         await col.doc(token).delete();
         return res.status(200).json({ ok: true, deleted: token });
+      }
+
+      if (op === "save_face_index") {
+        const token = String(body.token || "").trim();
+        if (!token) return res.status(400).json({ error: "Token wajib diisi." });
+        const snap = await col.doc(token).get();
+        if (!snap.exists) return res.status(404).json({ error: "Sesi foto tidak ditemukan." });
+        const rawFaces = Array.isArray(body.faces) ? body.faces : [];
+        // Batasi maksimal 2500 vektor wajah terkompresi (~450 KB -> aman di bawah limit 1 MB dokumen Firestore!)
+        const cleanFaces = rawFaces.slice(0, 2500).map((f) => ({
+          id: String(f.id || ""),
+          n: String(f.n || f.name || "foto.jpg").slice(0, 80),
+          v: String(f.v || "")
+        })).filter((f) => f.id && f.v);
+
+        const totalPhotos = Math.max(0, Number(body.total_photos || 0));
+        await col.doc(token).collection("extra").doc("face_index").set({
+          model: "face-api-128-int8",
+          updated_at: nowIso,
+          total_photos: totalPhotos,
+          total_faces: cleanFaces.length,
+          faces: cleanFaces
+        });
+        await col.doc(token).set({
+          face_indexed_count: cleanFaces.length,
+          face_indexed_photos: totalPhotos,
+          updated_at: nowIso
+        }, { merge: true });
+        return res.status(200).json({
+          ok: true,
+          token,
+          total_photos: totalPhotos,
+          total_faces: cleanFaces.length
+        });
       }
 
       if (op === "update_progress") {

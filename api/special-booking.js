@@ -1,5 +1,5 @@
 const admin = require("firebase-admin");
-const { getDb, setCors, pad2, getHourlyRate } = require("./_lib/firebase");
+const { getDb, setCors, pad2, getHourlyRate, rebuildManualBundle } = require("./_lib/firebase");
 
 const MEMBER_DOMAIN = "member.singarajasoccerfield.my.id";
 
@@ -166,6 +166,8 @@ module.exports = async function handler(req, res) {
         });
       }
     });
+
+    try { await rebuildManualBundle(db); } catch (e) { console.warn("rebuildManualBundle:", e.message); }
 
     return res.status(200).json({
       ok: true,
