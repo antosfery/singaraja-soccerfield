@@ -381,6 +381,7 @@ const el = {
   paymentModal: document.getElementById("paymentModal"),
   btnClosePaymentModal: document.getElementById("btnClosePaymentModal"),
   paymentStepForm: document.getElementById("paymentStepForm"),
+  payMethodGrid: document.getElementById("payMethodGrid"),
   paySummaryBox: document.getElementById("paySummaryBox"),
   payNama: document.getElementById("payNama"),
   payHp: document.getElementById("payHp"),
@@ -393,6 +394,9 @@ const el = {
   payOrderId: document.getElementById("payOrderId"),
   payDpNominal: document.getElementById("payDpNominal"),
   payOrderDetail: document.getElementById("payOrderDetail"),
+  dokuLaunchBox: document.getElementById("dokuLaunchBox"),
+  btnOpenDokuCheckout: document.getElementById("btnOpenDokuCheckout"),
+  payQrBox: document.getElementById("payQrBox"),
   payQrImage: document.getElementById("payQrImage"),
   paySandboxTools: document.getElementById("paySandboxTools"),
   paySandboxNote: document.getElementById("paySandboxNote"),
@@ -598,6 +602,12 @@ async function initApp() {
 
   runIntroSplash();
   await ensureAppDataBooted();
+
+  // Jika pelanggan kembali dari halaman pembayaran DOKU (?paid_order=SSF-...)
+  const paidOrderId = new URLSearchParams(window.location.search).get("paid_order");
+  if (paidOrderId && paidOrderId.trim()) {
+    handleReturnFromDoku(paidOrderId.trim());
+  }
 }
 
 function saveLiveCache() {
@@ -1320,6 +1330,12 @@ function calcSelectedPricing(hoursArr, dateStr = state.selectedDate) {
 
 function isOnlinePaymentEnabled() {
   if (APP_CONFIG.enableOnlinePayment === true) return true;
+  try {
+    const q = new URLSearchParams(window.location.search).get("testpay");
+    if (q === "1") sessionStorage.setItem("ssf_testpay_mode", "1");
+    if (q === "0") sessionStorage.removeItem("ssf_testpay_mode");
+    if (sessionStorage.getItem("ssf_testpay_mode") === "1") return true;
+  } catch {}
   const host = window.location.hostname;
   return host === "localhost" || host === "127.0.0.1";
 }
@@ -1574,39 +1590,96 @@ function showPaymentStep(stepName) {
   el.paymentStepSuccess.classList.toggle("hidden", stepName !== "success");
 }
 
+function getSelectedPaymentMethod() {
+  const checked = el.payMethodGrid?.querySelector('input[name="payMethod"]:checked');
+  return checked?.value === "qris" ? "qris" : "va";
+}
+
+function calcAdminFeeClient(dpAmount, method = "va") {
+  if (method === "qris") {
+    return Math.max(1000, Math.ceil((Number(dpAmount || 0) * 0.008) / 100) * 100);
+  }
+  return 5000;
+}
+
+function getPendingPaymentSlots() {
+  const cartItems = getSortedCartItems();
+  if (cartItems.length) {
+    return cartItems.map((i) => ({ date: i.date, hour: i.hour, slot_id: i.slotId }));
+  }
+  return [...state.customerSelectedHours]
+    .sort((a, b) => a - b)
+    .map((h) => ({ date: state.selectedDate, hour: h, slot_id: makeSlotId(state.selectedDate, h) }));
+}
+
+function formatSlotsCompact(slots) {
+  const byDate = new Map();
+  for (const s of slots || []) {
+    if (!byDate.has(s.date)) byDate.set(s.date, []);
+    byDate.get(s.date).push(Number(s.hour));
+  }
+  return [...byDate.entries()]
+    .map(([d, hrs]) => `${formatDateShort(d)} (${hrs.sort((a, b) => a - b).map(formatHourRange).join(", ")})`)
+    .join(" • ");
+}
+
+function renderPaySummaryBox() {
+  const slots = getPendingPaymentSlots();
+  if (!slots.length) return;
+  const total = slots.reduce((sum, s) => sum + getHourlyRegulerRate(s.hour, s.date), 0);
+  const dp = Math.round(total * ((APP_CONFIG.pricing?.dpPercent || 50) / 100));
+  const remaining = total - dp;
+  const method = getSelectedPaymentMethod();
+  const adminFee = calcAdminFeeClient(dp, method);
+  const gross = dp + adminFee;
+  const methodText = method === "qris" ? "QRIS (0,8%)" : "Virtual Account (Flat)";
+
+  el.paySummaryBox.innerHTML = `
+    <div class="pay-summary-row"><span>Jadwal (${slots.length} slot)</span><strong>${escapeHtml(formatSlotsCompact(slots))}</strong></div>
+    <div class="pay-summary-row"><span>Total Sewa Lapangan</span><strong>${formatRp(total)}</strong></div>
+    <div class="pay-summary-row"><span>Sisa Pelunasan di Lokasi</span><span>${formatRp(remaining)}</span></div>
+    <div class="pay-summary-row"><span>DP 50% Lapangan</span><strong>${formatRp(dp)}</strong></div>
+    <div class="pay-summary-row"><span>Biaya Layanan (${methodText})</span><strong>${formatRp(adminFee)}</strong></div>
+    <div class="pay-summary-row pay-summary-dp"><span>Total Bayar Sekarang</span><span>${formatRp(gross)}</span></div>
+  `;
+
+  if (el.btnCreatePayment) {
+    el.btnCreatePayment.textContent = method === "qris"
+      ? `Bayar ${formatRp(gross)} via QRIS ↗`
+      : `Bayar ${formatRp(gross)} via Virtual Account ↗`;
+  }
+}
+
 function openPaymentModal() {
   if (!isOnlinePaymentEnabled()) return;
-  const sortedHours = [...state.customerSelectedHours].sort((a, b) => a - b);
-  if (!sortedHours.length) {
+  const slots = getPendingPaymentSlots();
+  if (!slots.length) {
     showToast("Pilih minimal 1 slot hijau terlebih dahulu.");
     return;
   }
 
-  for (const h of sortedHours) {
-    const sid = makeSlotId(state.selectedDate, h);
-    if (state.upcomingMap.has(sid) || state.manualMap.has(sid)) {
-      state.customerSelectedHours.delete(h);
+  for (const s of slots) {
+    if (state.upcomingMap.has(s.slot_id) || state.manualMap.has(s.slot_id)) {
+      state.bookingCart.delete(s.slot_id);
+      state.customerSelectedHours.delete(s.hour);
       renderAll();
-      showToast(`Jam ${formatHourRange(h)} baru saja terisi. Silakan pilih jam lain.`);
+      showToast(`Jadwal ${formatDateShort(s.date)} ${formatHourRange(s.hour)} baru saja terisi. Silakan pilih jam lain.`);
       return;
     }
   }
 
-  const { total, dp, remaining } = calcSelectedPricing(sortedHours);
-  const jamList = sortedHours.map(formatHourRange).join(", ");
-  el.paySummaryBox.innerHTML = `
-    <div class="pay-summary-row"><span>Tanggal</span><strong>${formatDateLong(state.selectedDate)}</strong></div>
-    <div class="pay-summary-row"><span>Jam (${sortedHours.length} slot)</span><strong>${jamList}</strong></div>
-    <div class="pay-summary-row"><span>Total Sewa</span><strong>${formatRp(total)}</strong></div>
-    <div class="pay-summary-row"><span>Sisa Pelunasan di Lokasi</span><span>${formatRp(remaining)}</span></div>
-    <div class="pay-summary-row pay-summary-dp"><span>DP 50% Bayar Sekarang</span><span>${formatRp(dp)}</span></div>
-  `;
+  // Isi otomatis Nama & No HP jika sedang login sebagai Member
+  if (state.memberUser) {
+    if (!el.payNama.value.trim()) el.payNama.value = state.memberUser.fullName || state.memberUser.username || "";
+    if (!el.payHp.value.trim()) el.payHp.value = state.memberUser.phone || "";
+  }
 
+  renderPaySummaryBox();
   el.payFormError.classList.add("hidden");
   clearPaymentTimers();
   showPaymentStep("form");
   el.paymentModal.classList.remove("hidden");
-  el.payNama.focus();
+  if (!el.payNama.value.trim()) el.payNama.focus();
 }
 
 function closePaymentModal() {
@@ -1629,31 +1702,45 @@ function startPaymentCountdown(expiresAtMs) {
 
 function showPaymentSuccessView(order) {
   clearPaymentTimers();
-  const jamList = (order.hours || []).map(formatHourRange).join(", ");
+  const slots = Array.isArray(order.slots) && order.slots.length
+    ? order.slots
+    : (order.hours || []).map((h) => ({ date: order.date, hour: h }));
+  const jadwalSummary = formatSlotsCompact(slots);
+  const methodLabel = order.payment_method === "qris" ? "DOKU QRIS" : "DOKU Virtual Account";
+
   el.payReceiptDetails.innerHTML = `
     <div><strong>Order ID:</strong> ${escapeHtml(order.order_id)}</div>
-    <div><strong>Nama:</strong> ${escapeHtml(order.nama)}</div>
-    <div><strong>No HP:</strong> ${escapeHtml(order.no_hp)}</div>
-    <div><strong>Tanggal:</strong> ${formatDateLong(order.date)}</div>
-    <div><strong>Jam:</strong> ${jamList}</div>
-    <div><strong>DP 50% Lunas:</strong> ${formatRp(order.dp_amount)}</div>
+    <div><strong>Metode:</strong> ${escapeHtml(methodLabel)}</div>
+    <div><strong>Nama:</strong> ${escapeHtml(order.nama || "-")}</div>
+    <div><strong>No HP:</strong> ${escapeHtml(order.no_hp || "-")}</div>
+    <div><strong>Jadwal:</strong> ${escapeHtml(jadwalSummary)}</div>
+    <div><strong>DP 50% Lunas:</strong> ${formatRp(order.dp_amount)}${order.admin_fee ? ` (+ Admin ${formatRp(order.admin_fee)})` : ""}</div>
     <div><strong>Sisa di Lokasi:</strong> ${formatRp(order.remaining_amount)}</div>
   `;
 
   const waMsg =
-    `Halo Admin ${APP_CONFIG.arenaName}, saya sudah bayar DP 50% online:\n` +
+    `Halo Admin ${APP_CONFIG.arenaName}, saya sudah bayar DP 50% online via ${methodLabel}:\n` +
     `- Order ID: ${order.order_id}\n` +
-    `- Nama: ${order.nama}\n` +
-    `- No HP: ${order.no_hp}\n` +
-    `- Tanggal: ${formatDateLong(order.date)}\n` +
-    `- Jam: ${jamList}\n` +
-    `- DP 50%: ${formatRp(order.dp_amount)} (Sisa ${formatRp(order.remaining_amount)})\n` +
+    `- Nama: ${order.nama || "-"}\n` +
+    `- No HP: ${order.no_hp || "-"}\n` +
+    `- Jadwal: ${jadwalSummary}\n` +
+    `- DP 50%: ${formatRp(order.dp_amount)} (Sisa di lokasi ${formatRp(order.remaining_amount)})\n` +
     `Terima kasih!`;
   el.btnSendReceiptWa.href = buildWaUrl(APP_CONFIG.bookingWaNumber, waMsg);
 
+  state.bookingCart.clear();
   state.customerSelectedHours.clear();
   renderAll();
   showPaymentStep("success");
+}
+
+function getPaymentApiBase() {
+  if (APP_CONFIG.paymentApiBaseUrl && APP_CONFIG.paymentApiBaseUrl.trim()) {
+    return APP_CONFIG.paymentApiBaseUrl.trim().replace(/\/+$/, "");
+  }
+  const host = window.location.hostname;
+  if (host === "localhost" || host === "127.0.0.1") return "";
+  return getVercelApiBase();
 }
 
 async function handleCreatePayment(ev) {
@@ -1662,8 +1749,14 @@ async function handleCreatePayment(ev) {
 
   const nama = el.payNama.value.trim();
   const noHp = el.payHp.value.trim();
-  const sortedHours = [...state.customerSelectedHours].sort((a, b) => a - b);
+  const slots = getPendingPaymentSlots();
+  const paymentMethod = getSelectedPaymentMethod();
 
+  if (!slots.length) {
+    el.payFormError.textContent = "Pilih minimal 1 jadwal terlebih dahulu.";
+    el.payFormError.classList.remove("hidden");
+    return;
+  }
   if (nama.length < 2) {
     el.payFormError.textContent = "Nama / Nama Tim wajib diisi.";
     el.payFormError.classList.remove("hidden");
@@ -1675,28 +1768,32 @@ async function handleCreatePayment(ev) {
     return;
   }
 
-  const { total, dp, remaining } = calcSelectedPricing(sortedHours);
-  const apiBase = String(APP_CONFIG.paymentApiBaseUrl || "").replace(/\/+$/, "");
+  const total = slots.reduce((sum, s) => sum + getHourlyRegulerRate(s.hour, s.date), 0);
+  const dp = Math.round(total * ((APP_CONFIG.pricing?.dpPercent || 50) / 100));
+  const remaining = total - dp;
+  const adminFee = calcAdminFeeClient(dp, paymentMethod);
+  const gross = dp + adminFee;
+  const apiBase = getPaymentApiBase();
 
   el.btnCreatePayment.disabled = true;
-  el.btnCreatePayment.textContent = "Membuat QRIS...";
+  el.btnCreatePayment.textContent = "Menghubungkan ke DOKU...";
 
   try {
     let order;
     if (apiBase) {
-      // Koneksi LIVE ke Backend Vercel -> Midtrans Core API (Sandbox / Production)
+      // Koneksi LIVE ke Backend Vercel -> DOKU Checkout API v1
       const resp = await fetch(`${apiBase}/api/create-booking`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          date: state.selectedDate,
-          hours: sortedHours,
+          slots: slots.map((s) => ({ date: s.date, hour: s.hour })),
           nama,
-          no_hp: noHp
+          no_hp: noHp,
+          payment_method: paymentMethod
         })
       });
-      const data = await resp.json();
-      if (!resp.ok) throw new Error(data.error || "Gagal membuat transaksi pembayaran.");
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data.error || "Gagal membuat transaksi pembayaran DOKU.");
 
       order = {
         ...data,
@@ -1705,22 +1802,28 @@ async function handleCreatePayment(ev) {
         isDemoLocal: false
       };
     } else {
-      // Mode Simulasi Sandbox Langsung di Browser (sebelum URL Vercel disetel di firebase-config.js)
+      // Mode Simulasi Lokal (localhost tanpa backend Vercel)
       const rand = Math.floor(1000 + Math.random() * 9000);
-      const orderId = `SANDBOX-${state.selectedDate.replace(/-/g, "")}-${pad2(sortedHours[0])}00-${rand}`;
+      const orderId = `SANDBOX-${slots[0].date.replace(/-/g, "")}-${pad2(slots[0].hour)}00-${rand}`;
       const expiresAtMs = Date.now() + 15 * 60 * 1000;
-      const qrData = `SINGARAJA-SOCCERFIELD|SANDBOX|${orderId}|DP50:${dp}|${nama}`;
+      const qrData = `SINGARAJA-SOCCERFIELD|DOKU-DEMO|${orderId}|GROSS:${gross}|${nama}`;
       order = {
         order_id: orderId,
+        gateway: "doku",
         status: "pending",
-        date: state.selectedDate,
-        hours: sortedHours,
+        payment_method: paymentMethod,
+        date: slots[0].date,
+        hours: slots.map((s) => s.hour),
+        slots,
         nama,
         no_hp: noHp,
         total_amount: total,
         dp_amount: dp,
+        admin_fee: adminFee,
+        gross_amount: gross,
         remaining_amount: remaining,
         qr_url: `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(qrData)}`,
+        payment_url: "",
         expires_at_ms: expiresAtMs,
         is_sandbox: true,
         isDemoLocal: true
@@ -1728,28 +1831,42 @@ async function handleCreatePayment(ev) {
     }
 
     state.activePaymentOrder = order;
+    const methodLabel = order.payment_method === "qris" ? "QRIS" : "Virtual Account";
     el.payOrderId.textContent = `Order: ${order.order_id}`;
-    el.payDpNominal.textContent = formatRp(order.dp_amount);
-    el.payOrderDetail.textContent = `${formatDateLong(order.date)} • ${order.hours.map(formatHourRange).join(", ")}`;
-    el.payQrImage.src = order.qr_url || "";
+    el.payDpNominal.textContent = formatRp(order.gross_amount || order.dp_amount);
+    el.payOrderDetail.textContent =
+      `DP 50% ${formatRp(order.dp_amount)} + Admin ${formatRp(order.admin_fee || 0)} (${methodLabel}) • ${formatSlotsCompact(order.slots || slots)}`;
 
-    el.payModeBadge.textContent = order.is_sandbox ? "🧪 SANDBOX / UJI COBA" : "🔒 QRIS LIVE (MIDTRANS)";
+    el.payModeBadge.textContent = order.is_sandbox
+      ? "🧪 DOKU SANDBOX / UJI COBA"
+      : `🔒 DOKU LIVE (${methodLabel.toUpperCase()})`;
     el.payModeBadge.className = order.is_sandbox ? "qris-sandbox-badge" : "qris-sandbox-badge qris-live-badge";
+
+    if (order.payment_url) {
+      if (el.dokuLaunchBox) el.dokuLaunchBox.classList.remove("hidden");
+      if (el.btnOpenDokuCheckout) el.btnOpenDokuCheckout.href = order.payment_url;
+      if (el.payQrBox) el.payQrBox.classList.add("hidden");
+      // Buka halaman DOKU Checkout otomatis di tab baru (dan sediakan tombol besar bila pop-up diblokir HP)
+      window.open(order.payment_url, "_blank", "noopener");
+    } else {
+      if (el.dokuLaunchBox) el.dokuLaunchBox.classList.add("hidden");
+      if (el.payQrBox) el.payQrBox.classList.remove("hidden");
+      el.payQrImage.src = order.qr_url || "";
+    }
 
     if (order.is_sandbox) {
       el.paySandboxTools.classList.remove("hidden");
       if (order.isDemoLocal) {
         el.paySandboxNote.textContent =
-          "Mode Simulasi Sandbox aktif (backend Vercel belum disambungkan). Klik tombol di bawah untuk menguji alur pembayaran sukses & penguncian slot:";
+          "Mode Simulasi Lokal (localhost). Klik tombol di bawah untuk mengetes alur sukses & penguncian slot:";
         el.btnSimulatePaid.classList.remove("hidden");
         el.btnCopyQrUrl.classList.add("hidden");
         el.btnOpenMidtransSim.classList.add("hidden");
       } else {
-        el.paySandboxNote.textContent =
-          "Mode Midtrans Sandbox aktif. Salin Link QR lalu tempel di Simulator Midtrans QRIS untuk menguji pembayaran otomatis via webhook:";
+        el.paySandboxNote.textContent = "Mode DOKU Sandbox aktif. Selesaikan uji bayar di halaman DOKU di atas.";
         el.btnSimulatePaid.classList.add("hidden");
-        el.btnCopyQrUrl.classList.remove("hidden");
-        el.btnOpenMidtransSim.classList.remove("hidden");
+        el.btnCopyQrUrl.classList.add("hidden");
+        el.btnOpenMidtransSim.classList.add("hidden");
       }
     } else {
       el.paySandboxTools.classList.add("hidden");
@@ -1758,7 +1875,6 @@ async function handleCreatePayment(ev) {
     startPaymentCountdown(order.expires_at_ms);
     showPaymentStep("qris");
 
-    // Polling status otomatis setiap 5 detik jika terhubung ke backend Vercel
     if (!order.isDemoLocal) {
       state.payPollTimer = setInterval(() => checkPaymentStatus(true), 5000);
     }
@@ -1767,7 +1883,43 @@ async function handleCreatePayment(ev) {
     el.payFormError.classList.remove("hidden");
   } finally {
     el.btnCreatePayment.disabled = false;
-    el.btnCreatePayment.textContent = "Lanjut Bayar DP 50% (QRIS) ↗";
+    renderPaySummaryBox();
+  }
+}
+
+async function handleReturnFromDoku(orderId) {
+  const apiBase = getPaymentApiBase();
+  if (!apiBase) return;
+  try {
+    const resp = await fetch(`${apiBase}/api/payment-status?order_id=${encodeURIComponent(orderId)}`, {
+      cache: "no-store"
+    });
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok || !data) return;
+
+    state.activePaymentOrder = { ...data, isDemoLocal: false };
+    el.paymentModal.classList.remove("hidden");
+    if (data.status === "paid") {
+      showPaymentSuccessView(data);
+      showToast("✅ Pembayaran DOKU berhasil! Jadwal Anda sudah terkunci.");
+    } else if (data.status === "pending") {
+      el.payOrderId.textContent = `Order: ${data.order_id}`;
+      el.payDpNominal.textContent = formatRp(data.gross_amount || data.dp_amount);
+      el.payOrderDetail.textContent = `Menunggu konfirmasi DOKU • ${formatSlotsCompact(data.slots || [])}`;
+      if (data.payment_url && el.dokuLaunchBox && el.btnOpenDokuCheckout) {
+        el.dokuLaunchBox.classList.remove("hidden");
+        el.btnOpenDokuCheckout.href = data.payment_url;
+      }
+      if (el.payQrBox) el.payQrBox.classList.add("hidden");
+      startPaymentCountdown(data.expires_at_ms || Date.now() + 600000);
+      showPaymentStep("qris");
+      state.payPollTimer = setInterval(() => checkPaymentStatus(true), 5000);
+    }
+    // Bersihkan query ?paid_order dari URL agar tidak terbuka ulang saat refresh
+    const cleanUrl = window.location.pathname;
+    window.history.replaceState({}, "", cleanUrl);
+  } catch (e) {
+    console.warn("handleReturnFromDoku:", e);
   }
 }
 
@@ -1776,24 +1928,24 @@ async function checkPaymentStatus(silent = false) {
   if (!order) return;
 
   if (order.isDemoLocal) {
-    if (!silent) showToast("Mode Simulasi Sandbox: gunakan tombol 'Simulasikan Bayar Berhasil' untuk mengetes.");
+    if (!silent) showToast("Mode Simulasi Lokal: gunakan tombol 'Simulasikan Bayar Berhasil' untuk mengetes.");
     return;
   }
 
-  const apiBase = String(APP_CONFIG.paymentApiBaseUrl || "").replace(/\/+$/, "");
+  const apiBase = getPaymentApiBase();
   try {
     const resp = await fetch(`${apiBase}/api/payment-status?order_id=${encodeURIComponent(order.order_id)}`, {
       cache: "no-store"
     });
     const data = await resp.json();
     if (data.status === "paid") {
-      showPaymentSuccessView(order);
-    } else if (["expire", "cancel", "deny", "failure"].includes(data.status)) {
+      showPaymentSuccessView({ ...order, ...data });
+    } else if (["expire", "expired", "cancel", "cancelled", "deny", "failed", "failure"].includes(data.status)) {
       clearPaymentTimers();
       showToast(`Pembayaran ${data.status}. Slot dibuka kembali.`);
       closePaymentModal();
     } else if (!silent) {
-      showToast("Status masih menunggu pembayaran (Pending).");
+      showToast("Status masih menunggu pembayaran di DOKU (Pending).");
     }
   } catch (err) {
     if (!silent) showToast("Gagal cek status: " + (err.message || err));
@@ -1804,24 +1956,23 @@ function handleSimulateSandboxPaid() {
   const order = state.activePaymentOrder;
   if (!order || !order.isDemoLocal) return;
 
-  // Kunci slot di tampilan lokal (simulasi sandbox)
   const nowIso = new Date().toISOString();
-  for (const h of order.hours) {
-    const sid = makeSlotId(order.date, h);
-    state.manualMap.set(sid, {
-      slot_id: sid,
-      date: order.date,
-      time: `${pad2(h)}:00`,
+  const slots = order.slots || (order.hours || []).map((h) => ({ date: order.date, hour: h, slot_id: makeSlotId(order.date, h) }));
+  for (const s of slots) {
+    state.manualMap.set(s.slot_id, {
+      slot_id: s.slot_id,
+      date: s.date,
+      time: `${pad2(s.hour)}:00`,
       public_label: "Booked",
       nama_booking: order.nama,
       no_wa: order.no_hp,
-      keterangan: `Simulasi DP 50% (${formatRp(order.dp_amount)}) | Order ${order.order_id}`,
+      keterangan: `Simulasi DP 50% DOKU (${formatRp(order.dp_amount)}) | Order ${order.order_id}`,
       gosport_status: "pending_gosport",
       updated_at: nowIso
     });
   }
   showPaymentSuccessView(order);
-  showToast("Simulasi Sandbox berhasil! Slot terkunci merah di kalender.");
+  showToast("Simulasi berhasil! Slot terkunci merah di kalender.");
 }
 
 // ============================================================================
@@ -4879,10 +5030,17 @@ function bindUIEvents() {
     el.btnConfirmOnlineDp.addEventListener("click", () => {
       const items = getSortedCartItems();
       if (!items.length) return;
-      state.selectedDate = items[0].date;
-      state.customerSelectedHours = new Set(items.filter((i) => i.date === state.selectedDate).map((i) => i.hour));
       closeCartModal();
       openPaymentModal();
+    });
+  }
+  if (el.payMethodGrid) {
+    el.payMethodGrid.addEventListener("change", () => {
+      const chosen = getSelectedPaymentMethod();
+      el.payMethodGrid.querySelectorAll(".pay-method-card").forEach((card) => {
+        card.classList.toggle("is-active", card.dataset.payMethod === chosen);
+      });
+      renderPaySummaryBox();
     });
   }
   if (el.btnCartSuccessBookings) {

@@ -1,7 +1,6 @@
 const {
   getDb,
-  getMidtransBaseUrl,
-  getMidtransAuthHeader,
+  fetchDokuOrderStatus,
   setCors,
   finalizeOrderPaid,
   releaseOrderHolds
@@ -9,6 +8,7 @@ const {
 
 module.exports = async function handler(req, res) {
   setCors(res);
+  res.setHeader("Cache-Control", "no-store");
   if (req.method === "OPTIONS") return res.status(200).end();
   if (req.method !== "GET") return res.status(405).json({ error: "Method not allowed" });
 
@@ -22,44 +22,49 @@ module.exports = async function handler(req, res) {
 
     let orderData = orderSnap.data();
 
-    // Jika masih pending, cek langsung ke Midtrans status API (fallback bila webhook terlambat)
+    // Jika masih pending, cek langsung ke DOKU Order Status API (fallback bila webhook terlambat)
     if (orderData.status === "pending") {
       try {
-        const stResp = await fetch(`${getMidtransBaseUrl()}/v2/${encodeURIComponent(orderId)}/status`, {
-          headers: {
-            Accept: "application/json",
-            Authorization: getMidtransAuthHeader()
-          }
-        });
-        if (stResp.ok) {
-          const stData = await stResp.json();
-          const txStatus = stData.transaction_status;
-          if (txStatus === "settlement" || txStatus === "capture") {
-            await finalizeOrderPaid(db, orderId, orderData, stData);
-            orderData = { ...orderData, status: "paid" };
-          } else if (["expire", "cancel", "deny", "failure"].includes(txStatus)) {
-            await releaseOrderHolds(db, orderId, orderData, txStatus);
-            orderData = { ...orderData, status: txStatus };
-          }
+        const stData = await fetchDokuOrderStatus(orderId);
+        const txStatus = String(stData?.transaction?.status || "").toUpperCase();
+        if (txStatus === "SUCCESS") {
+          await finalizeOrderPaid(db, orderId, orderData, stData);
+          orderData = { ...orderData, status: "paid" };
+        } else if (["FAILED", "EXPIRED", "CANCELLED"].includes(txStatus)) {
+          await releaseOrderHolds(db, orderId, orderData, txStatus.toLowerCase());
+          orderData = { ...orderData, status: txStatus.toLowerCase() };
         }
       } catch (e) {
-        console.warn("Midtrans status poll skipped:", e.message);
+        console.warn("DOKU status poll skipped:", e.message);
+        // Lepas hold jika memang sudah lewat batas waktu + 1 menit
+        if (orderData.expires_at_ms && Date.now() > Number(orderData.expires_at_ms) + 60000) {
+          await releaseOrderHolds(db, orderId, orderData, "expired");
+          orderData = { ...orderData, status: "expired" };
+        }
       }
     }
 
     return res.status(200).json({
       order_id: orderId,
+      gateway: orderData.gateway || "doku",
       status: orderData.status,
+      payment_method: orderData.payment_method || "va",
+      nama: orderData.nama || "",
+      no_hp: orderData.no_hp || "",
       date: orderData.date,
-      hours: orderData.hours,
+      hours: orderData.hours || [],
+      slots: orderData.slots || [],
       dp_amount: orderData.dp_amount,
+      admin_fee: orderData.admin_fee || 0,
+      gross_amount: orderData.gross_amount || orderData.dp_amount,
       total_amount: orderData.total_amount,
       remaining_amount: orderData.remaining_amount,
+      payment_url: orderData.payment_url || "",
       expires_at_ms: orderData.expires_at_ms,
-      is_sandbox: Boolean(orderData.midtrans_is_sandbox)
+      is_sandbox: Boolean(orderData.doku_is_sandbox)
     });
   } catch (err) {
-    console.error("payment-status error:", err);
-    return res.status(500).json({ error: err.message || "Gagal cek status." });
+    console.error("payment-status DOKU error:", err);
+    return res.status(500).json({ error: err.message || "Gagal cek status pembayaran." });
   }
 };

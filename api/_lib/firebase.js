@@ -15,34 +15,172 @@ function getDb() {
   return admin.firestore();
 }
 
-function isProductionMidtrans() {
-  return String(process.env.MIDTRANS_IS_PRODUCTION || "false").toLowerCase() === "true";
+// ============================================================================
+// DOKU CHECKOUT API v1 HELPERS (Production & Sandbox)
+// ============================================================================
+
+function isProductionDoku() {
+  // Default true karena akun DOKU merchant sudah terverifikasi Live;
+  // set DOKU_IS_PRODUCTION=false di Vercel jika ingin uji coba di Sandbox DOKU.
+  return String(process.env.DOKU_IS_PRODUCTION ?? "true").toLowerCase() !== "false";
 }
 
-function getMidtransBaseUrl() {
-  return isProductionMidtrans()
-    ? "https://api.midtrans.com"
-    : "https://api.sandbox.midtrans.com";
+function getDokuBaseUrl() {
+  return isProductionDoku()
+    ? "https://api.doku.com"
+    : "https://api-sandbox.doku.com";
 }
 
-function getMidtransAuthHeader() {
-  const key = (process.env.MIDTRANS_SERVER_KEY || "").trim();
-  if (!key) {
-    throw new Error("Environment variable MIDTRANS_SERVER_KEY belum disetel di Vercel.");
+function getDokuCredentials() {
+  const clientId = (process.env.DOKU_CLIENT_ID || "").trim();
+  const secretKey = (process.env.DOKU_SECRET_KEY || "").trim();
+  if (!clientId || !secretKey) {
+    throw new Error("DOKU_CLIENT_ID / DOKU_SECRET_KEY belum diatur di Environment Variables Vercel.");
   }
-  return "Basic " + Buffer.from(key + ":").toString("base64");
+  return { clientId, secretKey };
 }
 
-function verifyMidtransSignature(orderId, statusCode, grossAmount, signatureKey) {
-  const serverKey = (process.env.MIDTRANS_SERVER_KEY || "").trim();
-  const expected = crypto
-    .createHash("sha512")
-    .update(`${orderId}${statusCode}${grossAmount}${serverKey}`)
-    .digest("hex");
-  return expected === String(signatureKey || "").toLowerCase();
+function getDokuTimestamp() {
+  // Format wajib DOKU: YYYY-MM-DDTHH:mm:ssZ (tanpa milidetik)
+  return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 
-// Pricelist Resmi Singaraja Soccerfield (server-side authoritative)
+function generateDokuRequestId() {
+  return crypto.randomUUID ? crypto.randomUUID() : crypto.randomBytes(16).toString("hex");
+}
+
+function computeDokuDigest(rawBody) {
+  return crypto.createHash("sha256").update(rawBody, "utf8").digest("base64");
+}
+
+function buildDokuPostHeaders(requestTarget, rawBody) {
+  const { clientId, secretKey } = getDokuCredentials();
+  const requestId = generateDokuRequestId();
+  const timestamp = getDokuTimestamp();
+  const digest = computeDokuDigest(rawBody);
+
+  const componentSignature = [
+    `Client-Id:${clientId}`,
+    `Request-Id:${requestId}`,
+    `Request-Timestamp:${timestamp}`,
+    `Request-Target:${requestTarget}`,
+    `Digest:${digest}`
+  ].join("\n");
+
+  const hmac = crypto
+    .createHmac("sha256", secretKey)
+    .update(componentSignature, "utf8")
+    .digest("base64");
+
+  return {
+    "Content-Type": "application/json",
+    Accept: "application/json",
+    "Client-Id": clientId,
+    "Request-Id": requestId,
+    "Request-Timestamp": timestamp,
+    Digest: digest,
+    Signature: `HMACSHA256=${hmac}`
+  };
+}
+
+function buildDokuGetHeaders(requestTarget) {
+  const { clientId, secretKey } = getDokuCredentials();
+  const requestId = generateDokuRequestId();
+  const timestamp = getDokuTimestamp();
+
+  const componentSignature = [
+    `Client-Id:${clientId}`,
+    `Request-Id:${requestId}`,
+    `Request-Timestamp:${timestamp}`,
+    `Request-Target:${requestTarget}`
+  ].join("\n");
+
+  const hmac = crypto
+    .createHmac("sha256", secretKey)
+    .update(componentSignature, "utf8")
+    .digest("base64");
+
+  return {
+    Accept: "application/json",
+    "Client-Id": clientId,
+    "Request-Id": requestId,
+    "Request-Timestamp": timestamp,
+    Signature: `HMACSHA256=${hmac}`
+  };
+}
+
+function verifyDokuWebhookSignature(headers, rawBody, requestTarget) {
+  try {
+    const { clientId, secretKey } = getDokuCredentials();
+    const h = {};
+    for (const [k, v] of Object.entries(headers || {})) {
+      h[String(k).toLowerCase()] = String(v || "").trim();
+    }
+    const inClientId = h["client-id"] || "";
+    const inReqId = h["request-id"] || "";
+    const inTimestamp = h["request-timestamp"] || h["response-timestamp"] || "";
+    const inSignature = h["signature"] || "";
+    if (!inClientId || !inReqId || !inTimestamp || !inSignature) return false;
+    if (inClientId !== clientId) return false;
+
+    const digest = computeDokuDigest(rawBody);
+    const tsHeaderName = h["response-timestamp"] ? "Response-Timestamp" : "Request-Timestamp";
+    const candidates = [
+      [
+        `Client-Id:${inClientId}`,
+        `Request-Id:${inReqId}`,
+        `${tsHeaderName}:${inTimestamp}`,
+        `Request-Target:${requestTarget}`,
+        `Digest:${digest}`
+      ].join("\n"),
+      [
+        `Client-Id:${inClientId}`,
+        `Request-Id:${inReqId}`,
+        `Request-Timestamp:${inTimestamp}`,
+        `Request-Target:${requestTarget}`,
+        `Digest:${digest}`
+      ].join("\n")
+    ];
+
+    for (const comp of candidates) {
+      const expected = "HMACSHA256=" + crypto.createHmac("sha256", secretKey).update(comp, "utf8").digest("base64");
+      const a = Buffer.from(expected, "utf8");
+      const b = Buffer.from(inSignature, "utf8");
+      if (a.length === b.length && crypto.timingSafeEqual(a, b)) return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+async function fetchDokuOrderStatus(invoiceNumber) {
+  const target = `/orders/v1/status/${encodeURIComponent(String(invoiceNumber))}`;
+  const resp = await fetch(`${getDokuBaseUrl()}${target}`, {
+    method: "GET",
+    headers: buildDokuGetHeaders(target)
+  });
+  if (!resp.ok) {
+    const txt = await resp.text().catch(() => "");
+    throw new Error(`DOKU Status HTTP ${resp.status}: ${txt.slice(0, 200)}`);
+  }
+  return await resp.json();
+}
+
+// Biaya layanan dibebankan ke pelanggan agar lapangan terima bersih 100% DP 50%:
+// - Virtual Account (Utama): flat Rp 5.000 (menutup fee VA Rp 4.000-4.500 + PPN 11%)
+// - QRIS: 0,8% dibulatkan ke ratusan terdekat, min Rp 1.000 (menutup MDR 0,7% + PPN 11%)
+function calculateAdminFee(dpAmount, paymentMethod = "va") {
+  const m = String(paymentMethod || "va").toLowerCase();
+  if (m === "qris") {
+    return Math.max(1000, Math.ceil((Number(dpAmount || 0) * 0.008) / 100) * 100);
+  }
+  return 5000;
+}
+
+// ============================================================================
+// PRICELIST RESMI SINGARAJA SOCCERFIELD (SERVER-SIDE AUTHORITATIVE)
+// ============================================================================
 // Senin-Jumat: 06-09 (650rb), 10-15 (600rb), 16-23 (800rb)
 // Sabtu-Minggu / Libur: 06-09 (700rb), 10-15 (600rb), 16-23 (850rb)
 const HOLIDAY_DATES = new Set([
@@ -69,6 +207,13 @@ function getHourlyRate(hourInt, dateStr) {
 
 function calculateBookingPricing(hours, dateStr) {
   const totalAmount = hours.reduce((sum, h) => sum + getHourlyRate(Number(h), dateStr), 0);
+  const dpAmount = Math.round(totalAmount * 0.5);
+  const remainingAmount = totalAmount - dpAmount;
+  return { totalAmount, dpAmount, remainingAmount };
+}
+
+function calculateSlotsPricing(slots) {
+  const totalAmount = slots.reduce((sum, s) => sum + getHourlyRate(Number(s.hour), s.date), 0);
   const dpAmount = Math.round(totalAmount * 0.5);
   const remainingAmount = totalAmount - dpAmount;
   return { totalAmount, dpAmount, remainingAmount };
@@ -102,10 +247,15 @@ async function rebuildManualBundle(db) {
   return Object.keys(items).length;
 }
 
-async function finalizeOrderPaid(db, orderId, orderData, midtransPayload = {}) {
+async function finalizeOrderPaid(db, orderId, orderData, gatewayPayload = {}) {
   const nowIso = new Date().toISOString();
   const slots = Array.isArray(orderData.slots) ? orderData.slots : [];
   const batch = db.batch();
+
+  const channelLabel =
+    gatewayPayload?.channel?.id ||
+    gatewayPayload?.channel?.name ||
+    (orderData.payment_method === "qris" ? "DOKU QRIS" : "DOKU Virtual Account");
 
   for (const s of slots) {
     const manRef = db.collection("manual_closures").doc(s.slot_id);
@@ -116,15 +266,19 @@ async function finalizeOrderPaid(db, orderId, orderData, midtransPayload = {}) {
       public_label: "Booked",
       nama_booking: orderData.nama || "Pelanggan Online",
       no_wa: orderData.no_hp || "",
-      keterangan: `DP 50% Midtrans (${formatRp(orderData.dp_amount)}) | Sisa ${formatRp(orderData.remaining_amount)} | Order ${orderId}`,
+      keterangan: `DP 50% ${channelLabel} (${formatRp(orderData.dp_amount)}) | Sisa ${formatRp(orderData.remaining_amount)} | Order ${orderId}`,
       aktivitas: "Singaraja Soccerfield - Mini Soccer",
       gosport_status: "pending_gosport",
       payment_status: "dp_paid",
+      payment_gateway: "doku",
+      payment_channel: channelLabel,
       payment_order_id: orderId,
       dp_amount: orderData.dp_amount,
+      admin_fee: orderData.admin_fee || 0,
+      gross_amount: orderData.gross_amount || orderData.dp_amount,
       total_amount: orderData.total_amount,
       updated_at: nowIso,
-      updated_by: "midtrans_webhook"
+      updated_by: "doku_webhook"
     }, { merge: true });
 
     const holdRef = db.collection("payment_holds").doc(s.slot_id);
@@ -134,8 +288,8 @@ async function finalizeOrderPaid(db, orderId, orderData, midtransPayload = {}) {
   batch.set(db.collection("payment_orders").doc(orderId), {
     status: "paid",
     paid_at: nowIso,
-    midtrans_transaction_status: midtransPayload.transaction_status || "settlement",
-    midtrans_transaction_id: midtransPayload.transaction_id || orderData.midtrans_transaction_id || "",
+    doku_transaction_status: gatewayPayload?.transaction?.status || "SUCCESS",
+    doku_channel: channelLabel,
     updated_at: nowIso
   }, { merge: true });
 
@@ -164,12 +318,17 @@ async function releaseOrderHolds(db, orderId, orderData, newStatus) {
 
 module.exports = {
   getDb,
-  isProductionMidtrans,
-  getMidtransBaseUrl,
-  getMidtransAuthHeader,
-  verifyMidtransSignature,
+  isProductionDoku,
+  getDokuBaseUrl,
+  getDokuCredentials,
+  buildDokuPostHeaders,
+  buildDokuGetHeaders,
+  verifyDokuWebhookSignature,
+  fetchDokuOrderStatus,
+  calculateAdminFee,
   getHourlyRate,
   calculateBookingPricing,
+  calculateSlotsPricing,
   setCors,
   pad2,
   formatRp,

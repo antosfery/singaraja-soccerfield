@@ -152,7 +152,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261215i" />
+  <link rel="stylesheet" href="./styles.css?v=20261215j" />
 </head>
 <body class="header-over-hero">
   <!-- ========================================================================
@@ -1030,7 +1030,7 @@
     </figure>
   </div>
 
-  <!-- Modal Booking & Pembayaran DP 50% (Midtrans Sandbox / QRIS) -->
+  <!-- Modal Booking & Pembayaran DP 50% (DOKU Checkout: Virtual Account Utama + QRIS) -->
   <div id="paymentModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="paymentModalTitle">
     <div class="modal-card">
       <div class="modal-header">
@@ -1038,8 +1038,30 @@
         <button class="btn-icon" id="btnClosePaymentModal" type="button" aria-label="Tutup">✕</button>
       </div>
 
-      <!-- STEP 1: Form Simpel (Nama & No HP saja) -->
+      <!-- STEP 1: Form Simpel (Pilih Metode VA Utama / QRIS + Nama & No HP) -->
       <form id="paymentStepForm" class="modal-body">
+        <div class="form-row">
+          <span class="field-label">Pilih Metode Pembayaran *</span>
+          <div class="pay-method-grid" id="payMethodGrid">
+            <label class="pay-method-card is-active" data-pay-method="va">
+              <input type="radio" name="payMethod" value="va" checked />
+              <div class="pay-method-head">
+                <strong>🏦 Virtual Account</strong>
+                <span class="pay-method-badge">Utama</span>
+              </div>
+              <span class="pay-method-sub">BCA, Mandiri, BRI, BNI, Permata • Admin flat Rp 5.000</span>
+            </label>
+            <label class="pay-method-card" data-pay-method="qris">
+              <input type="radio" name="payMethod" value="qris" />
+              <div class="pay-method-head">
+                <strong>📱 QRIS</strong>
+                <span class="pay-method-badge badge-alt">Instan</span>
+              </div>
+              <span class="pay-method-sub">GoPay, DANA, OVO, m-Banking • Admin 0,8%</span>
+            </label>
+          </div>
+        </div>
+
         <div class="pay-summary-box" id="paySummaryBox"></div>
 
         <div class="form-row">
@@ -1056,32 +1078,37 @@
 
         <div class="modal-footer">
           <button id="btnCancelPayment" class="btn btn-outline" type="button">Batal</button>
-          <button id="btnCreatePayment" class="btn btn-pay-dp" type="submit">Lanjut Bayar DP 50% (QRIS) ↗</button>
+          <button id="btnCreatePayment" class="btn btn-pay-dp" type="submit">Lanjut Bayar via DOKU ↗</button>
         </div>
       </form>
 
-      <!-- STEP 2: Layar QRIS Dinamis & Countdown -->
+      <!-- STEP 2: Layar Pembayaran DOKU & Status Live -->
       <div id="paymentStepQris" class="modal-body hidden">
         <div class="qris-header-row">
-          <span id="payModeBadge" class="qris-sandbox-badge">🧪 SANDBOX / UJI COBA</span>
+          <span id="payModeBadge" class="qris-sandbox-badge qris-live-badge">🔒 DOKU PAYMENT LIVE</span>
           <span id="payCountdown" class="qris-timer">⏳ 15:00</span>
         </div>
 
         <div class="qris-amount-card">
           <div class="qris-order-id" id="payOrderId">Order: -</div>
           <div class="qris-nominal" id="payDpNominal">Rp 0</div>
-          <div class="qris-sub" id="payOrderDetail">Scan QRIS menggunakan GoPay, DANA, OVO, atau m-Banking</div>
+          <div class="qris-sub" id="payOrderDetail">Menunggu pembayaran DP 50% melalui DOKU</div>
         </div>
 
-        <div class="qris-box">
+        <div id="dokuLaunchBox" class="doku-launch-box hidden">
+          <p class="doku-launch-note">Klik tombol di bawah untuk menyelesaikan pembayaran melalui halaman resmi <strong>DOKU</strong> (Virtual Account / QRIS). Setelah berhasil bayar, jadwal Anda otomatis terkunci!</p>
+          <a id="btnOpenDokuCheckout" class="btn btn-pay-dp doku-launch-btn" href="#" target="_blank" rel="noopener">💳 Buka Halaman Pembayaran DOKU ↗</a>
+        </div>
+
+        <div id="payQrBox" class="qris-box hidden">
           <img id="payQrImage" class="qris-img" src="" alt="QRIS Pembayaran DP 50% Singaraja Soccerfield" />
         </div>
 
         <div id="paySandboxTools" class="sandbox-box hidden">
           <p id="paySandboxNote"></p>
           <div class="sandbox-actions">
-            <button id="btnCopyQrUrl" class="btn btn-sm btn-outline hidden" type="button">📋 Salin Link QR</button>
-            <a id="btnOpenMidtransSim" class="btn btn-sm btn-outline hidden" href="https://simulator.sandbox.midtrans.com/qris/index" target="_blank" rel="noopener">🌐 Buka Simulator Midtrans ↗</a>
+            <button id="btnCopyQrUrl" class="btn btn-sm btn-outline hidden" type="button">📋 Salin Link Pembayaran</button>
+            <a id="btnOpenMidtransSim" class="btn btn-sm btn-outline hidden" href="#" target="_blank" rel="noopener">🌐 Buka Halaman Bayar ↗</a>
             <button id="btnSimulatePaid" class="btn btn-sm btn-primary hidden" type="button">✅ Simulasikan Bayar Berhasil (Sandbox)</button>
           </div>
         </div>
@@ -1842,6 +1869,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261215i"></script>
+  <script type="module" src="./app.js?v=20261215j"></script>
 </body>
 </html>
