@@ -24,9 +24,21 @@ function generateSecureToken() {
   return "ssf_" + crypto.randomBytes(8).toString("hex");
 }
 
+function extractDriveFolderId(rawUrl) {
+  const s = String(rawUrl || "").trim();
+  if (!s) return "";
+  const m1 = s.match(/\/folders\/([a-zA-Z0-9_-]{10,})/);
+  if (m1) return m1[1];
+  const m2 = s.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+  if (m2) return m2[1];
+  return "";
+}
+
 function sanitizePublicSession(token, data) {
   const progress = Math.max(0, Math.min(100, Math.round(Number(data.progress || 0))));
   const isReady = data.status === "ready" && progress >= 100 && Boolean(data.drive_url);
+  const hasFolderId = Boolean(extractDriveFolderId(data.drive_url));
+  const hasDriveKey = Boolean(String(process.env.GOOGLE_DRIVE_API_KEY || "").trim());
   return {
     token,
     date: data.date || "",
@@ -39,8 +51,103 @@ function sanitizePublicSession(token, data) {
     note: data.note || "",
     // Privasi & proteksi 100%: URL Google Drive HANYA dikirim server jika upload benar-benar 100% selesai!
     drive_url: isReady ? String(data.drive_url) : null,
+    drive_gallery_enabled: isReady && hasFolderId && hasDriveKey,
+    has_folder_id: isReady && hasFolderId,
     updated_at: data.updated_at || ""
   };
+}
+
+async function handleDriveListFiles(sessionData, pageToken, res) {
+  const apiKey = String(process.env.GOOGLE_DRIVE_API_KEY || "").trim();
+  if (!apiKey) {
+    return res.status(200).json({
+      ok: false,
+      needs_api_key: true,
+      error: "GOOGLE_DRIVE_API_KEY belum dipasang di Vercel (galeri otomatis Drive akan aktif begitu API Key diisi)."
+    });
+  }
+  const folderId = extractDriveFolderId(sessionData.drive_url);
+  if (!folderId) {
+    return res.status(400).json({ ok: false, error: "URL Google Drive bukan folder yang valid." });
+  }
+
+  const q = `'${folderId}' in parents and trashed = false and mimeType contains 'image/'`;
+  const params = new URLSearchParams({
+    q,
+    fields: "nextPageToken,files(id,name,mimeType,size)",
+    orderBy: "name",
+    pageSize: "36",
+    supportsAllDrives: "true",
+    includeItemsFromAllDrives: "true",
+    key: apiKey
+  });
+  if (pageToken) params.set("pageToken", pageToken);
+
+  const gResp = await fetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`);
+  const gJson = await gResp.json().catch(() => ({}));
+  if (!gResp.ok) {
+    const msg = gJson?.error?.message || `Google Drive API error (${gResp.status})`;
+    return res.status(502).json({ ok: false, error: msg });
+  }
+
+  const files = (gJson.files || []).map((f) => ({
+    id: f.id,
+    name: f.name || "foto.jpg",
+    thumb: `https://lh3.googleusercontent.com/d/${encodeURIComponent(f.id)}=w520`
+  }));
+
+  res.setHeader("Cache-Control", "public, max-age=120");
+  return res.status(200).json({
+    ok: true,
+    files,
+    nextPageToken: gJson.nextPageToken || null
+  });
+}
+
+async function handleDriveProxyImage(sessionData, fileId, res) {
+  const apiKey = String(process.env.GOOGLE_DRIVE_API_KEY || "").trim();
+  if (!apiKey) {
+    return res.status(503).json({ ok: false, error: "GOOGLE_DRIVE_API_KEY belum dikonfigurasi." });
+  }
+  if (!/^[a-zA-Z0-9_-]{10,90}$/.test(fileId)) {
+    return res.status(400).json({ ok: false, error: "ID file tidak valid." });
+  }
+  const folderId = extractDriveFolderId(sessionData.drive_url);
+  if (!folderId) {
+    return res.status(400).json({ ok: false, error: "Folder sesi tidak valid." });
+  }
+
+  // KEAMANAN PRIVAT: Verifikasi file ini BENAR-BENAR berada di dalam folder sesi milik token ini!
+  const metaUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,parents,trashed&supportsAllDrives=true&key=${encodeURIComponent(apiKey)}`;
+  const metaResp = await fetch(metaUrl);
+  const meta = await metaResp.json().catch(() => ({}));
+  if (!metaResp.ok || meta.trashed || !Array.isArray(meta.parents) || !meta.parents.includes(folderId)) {
+    return res.status(403).json({ ok: false, error: "Foto ini tidak termasuk dalam sesi privat Anda." });
+  }
+  if (!String(meta.mimeType || "").startsWith("image/")) {
+    return res.status(400).json({ ok: false, error: "File bukan gambar." });
+  }
+
+  // Hemat 95% bandwidth Vercel: ambil resolusi tajam 2048px siap IG (~400-600 KB) dari CDN Google, fallback ke alt=media
+  let imgResp = await fetch(`https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w2048`, {
+    redirect: "follow"
+  });
+  if (!imgResp.ok) {
+    imgResp = await fetch(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true&key=${encodeURIComponent(apiKey)}`,
+      { redirect: "follow" }
+    );
+  }
+  if (!imgResp.ok) {
+    return res.status(502).json({ ok: false, error: "Gagal mengambil gambar dari Google Drive." });
+  }
+
+  const arrBuf = await imgResp.arrayBuffer();
+  const buf = Buffer.from(arrBuf);
+  const ct = imgResp.headers.get("content-type") || meta.mimeType || "image/jpeg";
+  res.setHeader("Content-Type", ct);
+  res.setHeader("Cache-Control", "public, max-age=86400, s-maxage=86400");
+  return res.status(200).send(buf);
 }
 
 module.exports = async function handler(req, res) {
@@ -64,9 +171,25 @@ module.exports = async function handler(req, res) {
       if (!snap.exists) {
         return res.status(404).json({ error: "Link foto tidak ditemukan atau sudah dihapus Admin." });
       }
+      const rawData = snap.data() || {};
+      const pubSession = sanitizePublicSession(publicToken, rawData);
+      const action = String(req.query?.action || "").trim().toLowerCase();
+
+      if (action === "list_files" || action === "proxy_image") {
+        if (pubSession.status !== "ready" || !pubSession.drive_url) {
+          return res.status(403).json({ ok: false, error: "Foto masih dalam proses upload (belum 100%)." });
+        }
+        if (action === "list_files") {
+          const pageToken = String(req.query?.pageToken || "").trim();
+          return await handleDriveListFiles(rawData, pageToken, res);
+        }
+        const fileId = String(req.query?.fileId || "").trim();
+        return await handleDriveProxyImage(rawData, fileId, res);
+      }
+
       return res.status(200).json({
         ok: true,
-        session: sanitizePublicSession(publicToken, snap.data() || {})
+        session: pubSession
       });
     }
 

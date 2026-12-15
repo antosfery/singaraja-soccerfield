@@ -152,7 +152,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261214ag" />
+  <link rel="stylesheet" href="./styles.css?v=20261215a" />
 </head>
 <body class="header-over-hero">
   <!-- ========================================================================
@@ -1622,11 +1622,30 @@
           <h3>Foto Anda 100% Siap Diunduh!</h3>
           <p id="ppReadySub">Seluruh foto pertandingan Anda sudah lengkap di Google Drive.</p>
           <a id="btnOpenPrivateDrive" class="btn-lime btn-lime-full" href="#" target="_blank" rel="noopener">
-            <span>📂 Buka Folder Google Drive &amp; Unduh Foto</span>
+            <span>📂 Buka Folder Google Drive &amp; Unduh Semua</span>
             <svg class="icon-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M7 7h10v10"></path><path d="M7 17 17 7"></path>
             </svg>
           </a>
+
+          <!-- Galeri Preview Privat + Editor LUT (Khusus Jam Main Ini!) -->
+          <div id="ppGallerySection" class="pp-gallery-section">
+            <div class="pp-gallery-head">
+              <div>
+                <h4>🎨 Pilih Foto &amp; Edit LUT Instan</h4>
+                <span id="ppGallerySub">Ketuk foto di bawah untuk ubah warna LUT, crop IG, &amp; unduh HD.</span>
+              </div>
+              <label class="pp-local-pick-btn" title="Edit foto dari galeri HP/Laptop">
+                <span>📁 Foto HP</span>
+                <input id="ppLocalPhotoInput" type="file" accept="image/*" hidden />
+              </label>
+            </div>
+            <div id="ppGalleryStatus" class="pp-gallery-status hidden"></div>
+            <div id="ppGalleryGrid" class="pp-gallery-grid"></div>
+            <button id="btnPpLoadMore" type="button" class="btn btn-outline-light btn-block hidden" style="margin-top:10px;">
+              Muat Foto Lainnya ↓
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1636,6 +1655,102 @@
       </div>
     </div>
   </section>
+
+  <!-- Modal Editor Foto LUT Pro (Client-Side Instan — 0% Beban Server!) -->
+  <div id="lutEditorModal" class="modal-backdrop lut-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="lutEditorTitle">
+    <div class="lut-studio-card">
+      <div class="lut-studio-head">
+        <div>
+          <span class="lut-eyebrow">🎨 STUDIO LUT SINGARAJA SOCCERFIELD</span>
+          <h3 id="lutEditorTitle">Edit Warna &amp; LUT Foto</h3>
+        </div>
+        <button type="button" id="btnCloseLutEditor" class="lut-close-btn" aria-label="Tutup Editor">✕</button>
+      </div>
+
+      <div class="lut-studio-body">
+        <!-- Area Pratinjau Kanvas -->
+        <div class="lut-stage">
+          <div id="lutLoadingOverlay" class="lut-loading hidden">
+            <div class="pp-spinner"></div>
+            <span id="lutLoadingText">Mengambil foto HD dari Google Drive...</span>
+          </div>
+          <canvas id="lutPreviewCanvas" class="lut-canvas"></canvas>
+          <button type="button" id="btnLutCompare" class="lut-compare-pill" title="Tahan untuk lihat foto asli">
+            👁️ Tahan: Asli
+          </button>
+        </div>
+
+        <!-- Panel Kontrol Preset LUT & Slider -->
+        <div class="lut-controls">
+          <div class="lut-section">
+            <div class="lut-sec-label">PRESET LUT MINI SOCCER</div>
+            <div id="lutPresetStrip" class="lut-preset-strip">
+              <button type="button" class="lut-preset-btn is-active" data-lut="original">Asli</button>
+              <button type="button" class="lut-preset-btn" data-lut="sss3255">⚽ SSS 3255</button>
+              <button type="button" class="lut-preset-btn" data-lut="night">🌙 Night Stadium</button>
+              <button type="button" class="lut-preset-btn" data-lut="sunset">🌅 Golden Sunset</button>
+              <button type="button" class="lut-preset-btn" data-lut="vivid">⚡ Vivid Sport</button>
+              <button type="button" class="lut-preset-btn" data-lut="cinema">🎬 Cinema Moody</button>
+              <button type="button" class="lut-preset-btn" data-lut="bw">🖤 Pro B&amp;W</button>
+            </div>
+          </div>
+
+          <div class="lut-section">
+            <div class="lut-sec-label">PENYESUAIAN WARNA &amp; KETAJAMAN</div>
+            <div class="lut-sliders-grid">
+              <label class="lut-slider-row">
+                <span>☀️ Cahaya <strong id="valLutExp">0</strong></span>
+                <input id="slLutExp" type="range" min="-40" max="40" value="0" />
+              </label>
+              <label class="lut-slider-row">
+                <span>◐ Kontras <strong id="valLutCon">0</strong></span>
+                <input id="slLutCon" type="range" min="-30" max="40" value="0" />
+              </label>
+              <label class="lut-slider-row">
+                <span>🎨 Saturasi <strong id="valLutSat">0</strong></span>
+                <input id="slLutSat" type="range" min="-40" max="40" value="0" />
+              </label>
+              <label class="lut-slider-row">
+                <span>🌡️ Suhu <strong id="valLutTemp">0</strong></span>
+                <input id="slLutTemp" type="range" min="-30" max="30" value="0" />
+              </label>
+              <label class="lut-slider-row">
+                <span>✨ Pertajam <strong id="valLutSharp">0</strong></span>
+                <input id="slLutSharp" type="range" min="0" max="100" value="0" />
+              </label>
+              <label class="lut-slider-row">
+                <span>🌑 BG Gelap <strong id="valLutVig">0</strong></span>
+                <input id="slLutVig" type="range" min="0" max="60" value="0" />
+              </label>
+            </div>
+          </div>
+
+          <div class="lut-section lut-options-row">
+            <div>
+              <div class="lut-sec-label">UKURAN / CROP IG</div>
+              <div id="lutCropStrip" class="lut-crop-strip">
+                <button type="button" class="lut-crop-btn is-active" data-crop="orig">Asli</button>
+                <button type="button" class="lut-crop-btn" data-crop="4:5">4:5 Feed</button>
+                <button type="button" class="lut-crop-btn" data-crop="9:16">9:16 Story</button>
+                <button type="button" class="lut-crop-btn" data-crop="1:1">1:1 Kotak</button>
+              </div>
+            </div>
+            <label class="lut-wm-toggle">
+              <input id="chkLutWatermark" type="checkbox" />
+              <span>Tambahkan Logo SSF</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="lut-studio-footer">
+        <button type="button" id="btnLutReset" class="btn btn-outline-light btn-sm">↺ Reset</button>
+        <button type="button" id="btnLutDownload" class="btn-lime btn-lime-sm">
+          <span>⬇️ Download Foto HD</span>
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- Modal Admin: Kelola Foto Google Drive Privat -->
   <div id="adminPhotosModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="adminPhotosTitle">
@@ -1697,6 +1812,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261214ag"></script>
+  <script type="module" src="./app.js?v=20261215a"></script>
 </body>
 </html>

@@ -1837,7 +1837,7 @@ body.has-booking-bar .fab-wa { bottom: 92px; }
 }
 .private-photo-card {
   width: 100%;
-  max-width: 460px;
+  max-width: 480px;
   background: rgba(15, 23, 42, 0.92);
   border: 1px solid rgba(147, 213, 255, 0.32);
   border-radius: 24px;
@@ -1846,6 +1846,10 @@ body.has-booking-bar .fab-wa { bottom: 92px; }
   display: flex;
   flex-direction: column;
   gap: 18px;
+  transition: max-width 0.25s ease;
+}
+.private-photo-card.has-gallery {
+  max-width: 860px;
 }
 .pp-brand-row { display: flex; align-items: center; gap: 12px; }
 .pp-brand-row img { border-radius: 12px; box-shadow: 0 4px 16px rgba(122, 200, 251, 0.35); }
@@ -1910,6 +1914,286 @@ body.has-booking-bar .fab-wa { bottom: 92px; }
 .pp-ready-box { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 14px; }
 .pp-ready-box h3 { margin: 0; font-size: 1.15rem; font-weight: 900; }
 .pp-ready-box p { margin: 0 0 6px; font-size: 0.82rem; color: rgba(255, 255, 255, 0.78); }
+
+/* Galeri Preview Privat & Editor LUT */
+.pp-gallery-section {
+  width: 100%;
+  margin-top: 14px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  text-align: left;
+}
+.pp-gallery-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.pp-gallery-head h4 { margin: 0; font-size: 0.95rem; font-weight: 800; color: #ffffff; }
+.pp-gallery-head span { display: block; font-size: 0.74rem; color: rgba(255, 255, 255, 0.68); margin-top: 2px; }
+.pp-local-pick-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: rgba(147, 213, 255, 0.16);
+  border: 1px solid rgba(147, 213, 255, 0.42);
+  color: var(--lime);
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pp-local-pick-btn:hover { background: rgba(147, 213, 255, 0.28); color: #ffffff; }
+.pp-gallery-status {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 0.78rem;
+  color: rgba(255, 255, 255, 0.78);
+  text-align: center;
+  margin-bottom: 10px;
+}
+.pp-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+}
+.pp-photo-tile {
+  position: relative;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  background: #020617;
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease;
+}
+.pp-photo-tile:hover {
+  transform: translateY(-2px);
+  border-color: var(--lime);
+}
+.pp-photo-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.pp-photo-tile-badge {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(2, 6, 23, 0.78);
+  border: 1px solid rgba(147, 213, 255, 0.45);
+  color: var(--lime);
+  font-size: 0.66rem;
+  font-weight: 800;
+  backdrop-filter: blur(4px);
+}
+
+/* Modal Studio Editor LUT Pro */
+.lut-backdrop { z-index: 95; background: rgba(2, 6, 23, 0.88); backdrop-filter: blur(8px); padding: 12px; }
+.lut-studio-card {
+  width: 100%;
+  max-width: 980px;
+  max-height: 94vh;
+  background: #0b1120;
+  color: #f8fafc;
+  border: 1px solid rgba(147, 213, 255, 0.28);
+  border-radius: 22px;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.lut-studio-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 18px;
+  background: #111c33;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.lut-eyebrow { display: block; font-size: 0.65rem; font-weight: 800; letter-spacing: 0.12em; color: var(--lime); }
+.lut-studio-head h3 { margin: 2px 0 0; font-size: 0.98rem; font-weight: 800; color: #ffffff; }
+.lut-close-btn {
+  width: 34px; height: 34px; border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff; font-size: 1rem; cursor: pointer;
+}
+.lut-close-btn:hover { background: rgba(239, 68, 68, 0.25); border-color: rgba(248, 113, 113, 0.5); }
+
+.lut-studio-body {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 0;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+.lut-stage {
+  position: relative;
+  background: #020617;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  min-height: 290px;
+}
+.lut-canvas {
+  max-width: 100%;
+  max-height: 62vh;
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  display: block;
+}
+.lut-loading {
+  position: absolute;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.85);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  z-index: 4;
+  font-size: 0.82rem;
+  color: #e2e8f0;
+}
+.lut-compare-pill {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(15, 23, 42, 0.82);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.lut-compare-pill:active { background: var(--lime); color: #000000; }
+
+.lut-controls {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+}
+.lut-sec-label {
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #94a3b8;
+  margin-bottom: 7px;
+}
+.lut-preset-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lut-preset-btn {
+  padding: 7px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #e2e8f0;
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.lut-preset-btn:hover { background: rgba(255, 255, 255, 0.12); }
+.lut-preset-btn.is-active {
+  background: var(--lime);
+  border-color: var(--lime);
+  color: #020617;
+  font-weight: 900;
+}
+
+.lut-sliders-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+.lut-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+.lut-slider-row span { display: flex; justify-content: space-between; align-items: center; }
+.lut-slider-row strong { color: var(--lime); font-weight: 800; }
+.lut-slider-row input[type="range"] {
+  width: 100%;
+  accent-color: var(--lime);
+  cursor: pointer;
+}
+
+.lut-options-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lut-crop-strip { display: flex; flex-wrap: wrap; gap: 6px; }
+.lut-crop-btn {
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.05);
+  color: #cbd5e1;
+  font-family: inherit;
+  font-size: 0.73rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.lut-crop-btn.is-active { background: #ffffff; color: #020617; border-color: #ffffff; font-weight: 900; }
+.lut-wm-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #e2e8f0;
+  cursor: pointer;
+}
+.lut-wm-toggle input { width: 16px; height: 16px; accent-color: var(--lime); }
+
+.lut-studio-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 18px;
+  background: #111c33;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+@media (max-width: 780px) {
+  .pp-gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lut-studio-body { grid-template-columns: 1fr; }
+  .lut-controls { border-left: none; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+  .lut-canvas { max-height: 40vh; }
+  .lut-sliders-grid { grid-template-columns: 1fr; }
+}
 
 .pp-footer-note {
   padding-top: 12px;

@@ -54,6 +54,25 @@ const state = {
   adminPhotoSessions: [],
   privatePhotoToken: null,
   privatePhotoPollTimer: null,
+  ppGalleryLoadedToken: null,
+  ppGalleryNextPage: null,
+  ppGalleryFiles: [],
+  lutEditor: {
+    sourceImg: null,
+    fileName: "singaraja-soccerfield.jpg",
+    preset: "original",
+    exp: 0,
+    con: 0,
+    sat: 0,
+    temp: 0,
+    sharp: 0,
+    vig: 0,
+    crop: "orig",
+    watermark: false,
+    comparing: false,
+    logoImg: null,
+    rafId: null
+  },
   appliedPromo: null, // { kind: "voucher" | "loyalty", code, label, type, value, maxDiscount, customBenefit, loyaltyPhone }
   checkedLoyaltyCard: null
 };
@@ -168,6 +187,36 @@ const el = {
   ppReadySub: document.getElementById("ppReadySub"),
   btnOpenPrivateDrive: document.getElementById("btnOpenPrivateDrive"),
   btnExitPrivatePhoto: document.getElementById("btnExitPrivatePhoto"),
+  ppGallerySection: document.getElementById("ppGallerySection"),
+  ppGallerySub: document.getElementById("ppGallerySub"),
+  ppGalleryStatus: document.getElementById("ppGalleryStatus"),
+  ppGalleryGrid: document.getElementById("ppGalleryGrid"),
+  btnPpLoadMore: document.getElementById("btnPpLoadMore"),
+  ppLocalPhotoInput: document.getElementById("ppLocalPhotoInput"),
+  lutEditorModal: document.getElementById("lutEditorModal"),
+  lutEditorTitle: document.getElementById("lutEditorTitle"),
+  btnCloseLutEditor: document.getElementById("btnCloseLutEditor"),
+  lutLoadingOverlay: document.getElementById("lutLoadingOverlay"),
+  lutLoadingText: document.getElementById("lutLoadingText"),
+  lutPreviewCanvas: document.getElementById("lutPreviewCanvas"),
+  btnLutCompare: document.getElementById("btnLutCompare"),
+  lutPresetStrip: document.getElementById("lutPresetStrip"),
+  slLutExp: document.getElementById("slLutExp"),
+  slLutCon: document.getElementById("slLutCon"),
+  slLutSat: document.getElementById("slLutSat"),
+  slLutTemp: document.getElementById("slLutTemp"),
+  slLutSharp: document.getElementById("slLutSharp"),
+  slLutVig: document.getElementById("slLutVig"),
+  valLutExp: document.getElementById("valLutExp"),
+  valLutCon: document.getElementById("valLutCon"),
+  valLutSat: document.getElementById("valLutSat"),
+  valLutTemp: document.getElementById("valLutTemp"),
+  valLutSharp: document.getElementById("valLutSharp"),
+  valLutVig: document.getElementById("valLutVig"),
+  lutCropStrip: document.getElementById("lutCropStrip"),
+  chkLutWatermark: document.getElementById("chkLutWatermark"),
+  btnLutReset: document.getElementById("btnLutReset"),
+  btnLutDownload: document.getElementById("btnLutDownload"),
   adminPhotosModal: document.getElementById("adminPhotosModal"),
   adminPhotosSummary: document.getElementById("adminPhotosSummary"),
   btnCloseAdminPhotos: document.getElementById("btnCloseAdminPhotos"),
@@ -3432,6 +3481,15 @@ function stopPrivatePhotoPolling() {
 function openPrivatePhotoPage(token) {
   if (!el.privatePhotoView) return;
   state.privatePhotoToken = token;
+  state.ppGalleryLoadedToken = null;
+  state.ppGalleryNextPage = null;
+  state.ppGalleryFiles = [];
+  const card = el.privatePhotoView.querySelector(".private-photo-card");
+  if (card) card.classList.remove("has-gallery");
+  if (el.ppGalleryGrid) el.ppGalleryGrid.innerHTML = "";
+  if (el.ppGalleryStatus) el.ppGalleryStatus.classList.add("hidden");
+  if (el.btnPpLoadMore) el.btnPpLoadMore.classList.add("hidden");
+
   el.privatePhotoView.classList.remove("hidden");
   el.ppLoadingState.classList.remove("hidden");
   el.ppErrorState.classList.add("hidden");
@@ -3449,7 +3507,9 @@ function openPrivatePhotoPage(token) {
 
 function closePrivatePhotoPage() {
   stopPrivatePhotoPolling();
+  closeLutEditor();
   state.privatePhotoToken = null;
+  state.ppGalleryLoadedToken = null;
   if (el.privatePhotoView) el.privatePhotoView.classList.add("hidden");
   document.body.style.overflow = "";
   try {
@@ -3510,6 +3570,10 @@ function renderPrivatePhotoSession(s) {
       : "Seluruh foto pertandingan Anda sudah 100% lengkap di Google Drive.";
     el.ppReadySub.textContent = countInfo;
     el.btnOpenPrivateDrive.href = s.drive_url;
+    if (state.ppGalleryLoadedToken !== s.token) {
+      state.ppGalleryLoadedToken = s.token;
+      loadPrivatePhotoGallery(s.token, false);
+    }
   } else {
     const pct = Math.max(0, Math.min(99, Math.round(Number(s.progress || 0))));
     el.ppReadyBox.classList.add("hidden");
@@ -3528,6 +3592,456 @@ function renderPrivatePhotoSession(s) {
       el.ppFileCount.textContent = "Fotografer sedang menyiapkan & mengupload foto ke Google Drive...";
     }
     el.btnOpenPrivateDrive.href = "#";
+  }
+}
+
+async function loadPrivatePhotoGallery(token, append = false) {
+  if (!el.ppGalleryGrid || !el.ppGalleryStatus) return;
+  if (!append) {
+    state.ppGalleryFiles = [];
+    state.ppGalleryNextPage = null;
+    el.ppGalleryGrid.innerHTML = "";
+    el.ppGalleryStatus.textContent = "Memuat pratinjau foto dari folder Google Drive Anda...";
+    el.ppGalleryStatus.classList.remove("hidden");
+  } else if (el.btnPpLoadMore) {
+    el.btnPpLoadMore.disabled = true;
+    el.btnPpLoadMore.textContent = "Memuat foto...";
+  }
+
+  try {
+    let url = `${getVercelApiBase()}/api/photo-sessions?token=${encodeURIComponent(token)}&action=list_files`;
+    if (append && state.ppGalleryNextPage) {
+      url += `&pageToken=${encodeURIComponent(state.ppGalleryNextPage)}`;
+    }
+    const resp = await fetch(url, { cache: "no-store" });
+    const data = await resp.json().catch(() => ({}));
+
+    if (!resp.ok || !data.ok) {
+      if (data.needs_api_key) {
+        el.ppGalleryStatus.textContent =
+          "Galeri langsung dari Drive aktif begitu Google Drive API Key dipasang di Vercel. Sementara itu, klik 'Buka Folder Google Drive' di atas atau tombol '📁 Foto HP' untuk langsung pakai Editor LUT!";
+      } else {
+        el.ppGalleryStatus.textContent = data.error || "Gagal memuat pratinjau folder Drive. Anda tetap bisa membuka folder langsung di tombol atas atau pilih '📁 Foto HP'.";
+      }
+      el.ppGalleryStatus.classList.remove("hidden");
+      if (el.btnPpLoadMore) el.btnPpLoadMore.classList.add("hidden");
+      return;
+    }
+
+    const newFiles = data.files || [];
+    state.ppGalleryFiles = append ? state.ppGalleryFiles.concat(newFiles) : newFiles;
+    state.ppGalleryNextPage = data.nextPageToken || null;
+
+    const card = el.privatePhotoView?.querySelector(".private-photo-card");
+    if (state.ppGalleryFiles.length > 0) {
+      el.ppGalleryStatus.classList.add("hidden");
+      if (card) card.classList.add("has-gallery");
+      renderPrivatePhotoGallery();
+    } else {
+      el.ppGalleryStatus.textContent = "Belum ada file foto (JPG/PNG) di dalam folder ini. Klik 'Buka Folder Google Drive' di atas untuk melihat seluruh isi folder (termasuk video slomo).";
+      el.ppGalleryStatus.classList.remove("hidden");
+    }
+
+    if (el.btnPpLoadMore) {
+      el.btnPpLoadMore.disabled = false;
+      el.btnPpLoadMore.textContent = "Muat Foto Lainnya ↓";
+      el.btnPpLoadMore.classList.toggle("hidden", !state.ppGalleryNextPage);
+    }
+  } catch {
+    el.ppGalleryStatus.textContent = "Koneksi lambat saat memuat pratinjau. Gunakan tombol Google Drive di atas atau '📁 Foto HP'.";
+    el.ppGalleryStatus.classList.remove("hidden");
+  }
+}
+
+function renderPrivatePhotoGallery() {
+  if (!el.ppGalleryGrid) return;
+  el.ppGalleryGrid.innerHTML = state.ppGalleryFiles.map((f) => `
+    <button type="button" class="pp-photo-tile" data-drive-file-id="${escapeHtml(f.id)}" data-drive-file-name="${escapeHtml(f.name)}" title="Edit LUT: ${escapeHtml(f.name)}">
+      <img src="${escapeHtml(f.thumb)}" alt="${escapeHtml(f.name)}" loading="lazy" referrerpolicy="no-referrer" />
+      <span class="pp-photo-tile-badge">🎨 LUT</span>
+    </button>
+  `).join("");
+}
+
+// ============================================================================
+// STUDIO EDITOR FOTO LUT CLIENT-SIDE (RINGAN DI BROWSER — 0% BEBAN SERVER!)
+// ============================================================================
+
+const LUT_PRESET_DEFAULTS = {
+  original: { exp: 0, con: 0, sat: 0, temp: 0, sharp: 0, vig: 0 },
+  sss3255:  { exp: 4, con: 10, sat: 4, temp: 0, sharp: 35, vig: 18 },
+  night:    { exp: 8, con: 16, sat: 10, temp: -6, sharp: 40, vig: 24 },
+  sunset:   { exp: 5, con: 8, sat: 12, temp: 18, sharp: 20, vig: 15 },
+  vivid:    { exp: 4, con: 14, sat: 24, temp: 3, sharp: 30, vig: 10 },
+  cinema:   { exp: -2, con: 18, sat: -6, temp: 6, sharp: 25, vig: 28 },
+  bw:       { exp: 4, con: 24, sat: -40, temp: 0, sharp: 45, vig: 22 }
+};
+
+function ensureLutLogoLoaded() {
+  if (state.lutEditor.logoImg) return;
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.onload = () => {
+    state.lutEditor.logoImg = img;
+    if (state.lutEditor.watermark && state.lutEditor.sourceImg) scheduleLutRender();
+  };
+  img.src = "./assets/logo-transparent.png";
+}
+
+function syncLutControlsToUi() {
+  const le = state.lutEditor;
+  if (el.slLutExp) { el.slLutExp.value = le.exp; el.valLutExp.textContent = le.exp; }
+  if (el.slLutCon) { el.slLutCon.value = le.con; el.valLutCon.textContent = le.con; }
+  if (el.slLutSat) { el.slLutSat.value = le.sat; el.valLutSat.textContent = le.sat; }
+  if (el.slLutTemp) { el.slLutTemp.value = le.temp; el.valLutTemp.textContent = le.temp; }
+  if (el.slLutSharp) { el.slLutSharp.value = le.sharp; el.valLutSharp.textContent = le.sharp; }
+  if (el.slLutVig) { el.slLutVig.value = le.vig; el.valLutVig.textContent = le.vig; }
+  if (el.chkLutWatermark) el.chkLutWatermark.checked = Boolean(le.watermark);
+  if (el.lutPresetStrip) {
+    el.lutPresetStrip.querySelectorAll("[data-lut]").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.lut === le.preset);
+    });
+  }
+  if (el.lutCropStrip) {
+    el.lutCropStrip.querySelectorAll("[data-crop]").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.crop === le.crop);
+    });
+  }
+}
+
+function resetLutControls(presetName = "original") {
+  const def = LUT_PRESET_DEFAULTS[presetName] || LUT_PRESET_DEFAULTS.original;
+  Object.assign(state.lutEditor, {
+    preset: presetName,
+    exp: def.exp,
+    con: def.con,
+    sat: def.sat,
+    temp: def.temp,
+    sharp: def.sharp,
+    vig: def.vig
+  });
+  syncLutControlsToUi();
+  scheduleLutRender();
+}
+
+function openLutEditorModalShell(titleText, loadingText) {
+  if (!el.lutEditorModal) return;
+  ensureLutLogoLoaded();
+  el.lutEditorModal.classList.remove("hidden");
+  el.lutEditorTitle.textContent = titleText || "Edit Warna & LUT Foto";
+  el.lutLoadingText.textContent = loadingText || "Memuat foto HD...";
+  el.lutLoadingOverlay.classList.remove("hidden");
+  state.lutEditor.sourceImg = null;
+  state.lutEditor.crop = "orig";
+  state.lutEditor.watermark = false;
+  resetLutControls("sss3255");
+}
+
+function closeLutEditor() {
+  if (el.lutEditorModal) el.lutEditorModal.classList.add("hidden");
+  state.lutEditor.sourceImg = null;
+}
+
+function openLutEditorFromDrive(fileId, fileName) {
+  const token = state.privatePhotoToken;
+  if (!token || !fileId) return;
+  state.lutEditor.fileName = fileName || "foto-singaraja.jpg";
+  openLutEditorModalShell(`Edit LUT: ${state.lutEditor.fileName}`, "Mengambil foto tajam 2K dari Google Drive...");
+
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.onload = () => {
+    state.lutEditor.sourceImg = img;
+    el.lutLoadingOverlay.classList.add("hidden");
+    scheduleLutRender();
+  };
+  img.onerror = () => {
+    el.lutLoadingOverlay.classList.add("hidden");
+    closeLutEditor();
+    showToast("Gagal mengambil foto dari Drive. Pastikan folder Drive diset publik (Anyone with the link).");
+  };
+  img.src = `${getVercelApiBase()}/api/photo-sessions?token=${encodeURIComponent(token)}&action=proxy_image&fileId=${encodeURIComponent(fileId)}`;
+}
+
+function openLutEditorFromLocalFile(file) {
+  if (!file) return;
+  state.lutEditor.fileName = file.name || "foto-singaraja.jpg";
+  openLutEditorModalShell(`Edit LUT: ${state.lutEditor.fileName}`, "Memuat foto dari perangkat Anda...");
+  const objUrl = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    URL.revokeObjectURL(objUrl);
+    state.lutEditor.sourceImg = img;
+    el.lutLoadingOverlay.classList.add("hidden");
+    scheduleLutRender();
+  };
+  img.onerror = () => {
+    URL.revokeObjectURL(objUrl);
+    el.lutLoadingOverlay.classList.add("hidden");
+    closeLutEditor();
+    showToast("File foto tidak bisa dibaca.");
+  };
+  img.src = objUrl;
+}
+
+function scheduleLutRender() {
+  if (!state.lutEditor.sourceImg || !el.lutPreviewCanvas) return;
+  if (state.lutEditor.rafId) cancelAnimationFrame(state.lutEditor.rafId);
+  state.lutEditor.rafId = requestAnimationFrame(() => {
+    state.lutEditor.rafId = null;
+    renderLutToCanvas(el.lutPreviewCanvas, 960, state.lutEditor.comparing);
+  });
+}
+
+function lutSmoothstep(e0, e1, x) {
+  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0 + 1e-6)));
+  return t * t * (3 - 2 * t);
+}
+
+function lutHueWindow(h, center, halfW, feather) {
+  const d = Math.abs((((h - center + 180) % 360) + 360) % 360 - 180);
+  return 1 - lutSmoothstep(halfW, halfW + feather, d);
+}
+
+function rgbToHsvPx(r, g, b) {
+  const max = r > g ? (r > b ? r : b) : (g > b ? g : b);
+  const min = r < g ? (r < b ? r : b) : (g < b ? g : b);
+  const d = max - min;
+  const s = max > 1e-6 ? d / max : 0;
+  let h = 0;
+  if (d > 1e-6) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  return [h, s, max];
+}
+
+function hsvToRgbPx(h, s, v) {
+  const hh = ((h % 360) + 360) % 360 / 60;
+  const i = Math.floor(hh) % 6;
+  const f = hh - Math.floor(hh);
+  const p = v * (1 - s);
+  const q = v * (1 - s * f);
+  const t = v * (1 - s * (1 - f));
+  if (i === 0) return [v, t, p];
+  if (i === 1) return [q, v, p];
+  if (i === 2) return [p, v, t];
+  if (i === 3) return [p, q, v];
+  if (i === 4) return [t, p, v];
+  return [v, p, q];
+}
+
+function computeCropRect(srcW, srcH, cropMode) {
+  if (cropMode === "orig") return { sx: 0, sy: 0, sw: srcW, sh: srcH };
+  const targetRatio = cropMode === "4:5" ? (4 / 5) : cropMode === "9:16" ? (9 / 16) : 1;
+  const curRatio = srcW / srcH;
+  if (curRatio > targetRatio) {
+    const sw = Math.round(srcH * targetRatio);
+    return { sx: Math.round((srcW - sw) / 2), sy: 0, sw, sh: srcH };
+  }
+  const sh = Math.round(srcW / targetRatio);
+  return { sx: 0, sy: Math.round((srcH - sh) / 2), sw: srcW, sh };
+}
+
+function applySharpenCanvasData(data, w, h, strength01) {
+  if (strength01 <= 0.01) return;
+  const copy = new Uint8ClampedArray(data);
+  const amt = strength01 * 0.85;
+  for (let y = 1; y < h - 1; y++) {
+    const rowOff = y * w;
+    for (let x = 1; x < w - 1; x++) {
+      const idx = (rowOff + x) * 4;
+      // Luminance-only 3x3 unsharp mask (tajam bersih tanpa bintik warna!)
+      const lC = 0.2126 * copy[idx] + 0.7152 * copy[idx + 1] + 0.0722 * copy[idx + 2];
+      const idxT = idx - w * 4, idxB = idx + w * 4, idxL = idx - 4, idxR = idx + 4;
+      const lAvg = (
+        (0.2126 * copy[idxT] + 0.7152 * copy[idxT + 1] + 0.0722 * copy[idxT + 2]) +
+        (0.2126 * copy[idxB] + 0.7152 * copy[idxB + 1] + 0.0722 * copy[idxB + 2]) +
+        (0.2126 * copy[idxL] + 0.7152 * copy[idxL + 1] + 0.0722 * copy[idxL + 2]) +
+        (0.2126 * copy[idxR] + 0.7152 * copy[idxR + 1] + 0.0722 * copy[idxR + 2])
+      ) * 0.25;
+      const diff = lC - lAvg;
+      if (Math.abs(diff) > 3.5) {
+        const delta = diff * amt;
+        data[idx]     = Math.max(0, Math.min(255, copy[idx] + delta));
+        data[idx + 1] = Math.max(0, Math.min(255, copy[idx + 1] + delta));
+        data[idx + 2] = Math.max(0, Math.min(255, copy[idx + 2] + delta));
+      }
+    }
+  }
+}
+
+function renderLutToCanvas(canvas, maxLongSide, showOriginalOnly = false) {
+  const le = state.lutEditor;
+  const img = le.sourceImg;
+  if (!img || !canvas) return;
+
+  const { sx, sy, sw, sh } = computeCropRect(img.naturalWidth || img.width, img.naturalHeight || img.height, le.crop);
+  const scale = Math.min(1, maxLongSide / Math.max(sw, sh));
+  const outW = Math.max(16, Math.round(sw * scale));
+  const outH = Math.max(16, Math.round(sh * scale));
+
+  canvas.width = outW;
+  canvas.height = outH;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
+
+  if (showOriginalOnly) return;
+
+  const imgData = ctx.getImageData(0, 0, outW, outH);
+  const d = imgData.data;
+
+  const expMul = Math.pow(2, Number(le.exp || 0) / 36);
+  const conFactor = 1 + Number(le.con || 0) / 60;
+  const satFactor = Math.max(0, 1 + Number(le.sat || 0) / 45);
+  const tempShift = Number(le.temp || 0) / 140;
+  const preset = le.preset;
+  const needHsv = preset === "sss3255" || preset === "vivid" || preset === "sunset";
+
+  for (let i = 0; i < d.length; i += 4) {
+    let r = (d[i] / 255) * expMul;
+    let g = (d[i + 1] / 255) * expMul;
+    let b = (d[i + 2] / 255) * expMul;
+
+    // Suhu warna (Warmth)
+    if (tempShift !== 0) {
+      r += tempShift * 0.9;
+      g += tempShift * 0.2;
+      b -= tempShift * 0.95;
+    }
+
+    r = Math.max(0, Math.min(1, r));
+    g = Math.max(0, Math.min(1, g));
+    b = Math.max(0, Math.min(1, b));
+
+    // Preset LUT Khusus Mini Soccer
+    if (needHsv) {
+      let [h, s, v] = rgbToHsvPx(r, g, b);
+      if (preset === "sss3255") {
+        // Rumput emerald stadium ~105° + kulit natural cerah + bayangan tegas (port dari auto_sdcard_bot.py!)
+        const skinM = lutHueWindow(h, 20, 14, 16) * lutSmoothstep(0.06, 0.22, s) * (1 - lutSmoothstep(0.48, 0.72, s)) * lutSmoothstep(0.10, 0.28, v);
+        const greenH = lutHueWindow(h, 114, 42, 18);
+        const notWhite = 1 - (lutSmoothstep(0.72, 0.88, v) * (1 - lutSmoothstep(0.12, 0.28, s)));
+        const turfM = greenH * lutSmoothstep(0.08, 0.20, s) * lutSmoothstep(0.16, 0.34, v) * notWhite;
+
+        const sd = (((25.5 - h + 180) % 360) + 360) % 360 - 180;
+        h = (h + skinM * sd * 0.24 + 360) % 360;
+        s = s * (1 - 0.04 * skinM);
+        v = Math.min(1, v + skinM * 0.07 * Math.max(0, (0.78 - v) / 0.78));
+
+        const gd = (((105 - h + 180) % 360) + 360) % 360 - 180;
+        h = (h + turfM * gd * 0.70 + 360) % 360;
+        s = s + turfM * (0.54 - s) * 0.56;
+        v = Math.max(0, Math.min(1, v - turfM * 0.085 * lutSmoothstep(0.44, 0.88, v)));
+      } else if (preset === "vivid") {
+        s = Math.min(1, s * 1.18);
+        v = Math.min(1, v * 1.03);
+      } else if (preset === "sunset") {
+        const warmShift = (((34 - h + 180) % 360) + 360) % 360 - 180;
+        h = (h + warmShift * 0.12 + 360) % 360;
+        s = Math.min(1, s * 1.10);
+      }
+      [r, g, b] = hsvToRgbPx(h, Math.max(0, Math.min(1, s)), Math.max(0, Math.min(1, v)));
+    } else if (preset === "night") {
+      // Night Stadium: shadows biru-hitam pekat, highlights lampu terang tajam
+      const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const shM = 1 - lutSmoothstep(0.05, 0.35, l);
+      const hiM = lutSmoothstep(0.55, 0.95, l);
+      r = Math.max(0, Math.min(1, r - shM * 0.035 + hiM * 0.04));
+      g = Math.max(0, Math.min(1, g - shM * 0.02 + hiM * 0.045));
+      b = Math.max(0, Math.min(1, b + shM * 0.025 + hiM * 0.05));
+    } else if (preset === "cinema") {
+      // Cinema Moody: teal shadows + amber highlights
+      const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const shM = 1 - lutSmoothstep(0.05, 0.42, l);
+      const hiM = lutSmoothstep(0.50, 0.95, l);
+      r = Math.max(0, Math.min(1, r - shM * 0.04 + hiM * 0.055));
+      g = Math.max(0, Math.min(1, g + shM * 0.015 + hiM * 0.02));
+      b = Math.max(0, Math.min(1, b + shM * 0.055 - hiM * 0.045));
+    }
+
+    // Kontras (S-Curve halus di sekitar midtone 0.5)
+    if (conFactor !== 1) {
+      r = (r - 0.5) * conFactor + 0.5;
+      g = (g - 0.5) * conFactor + 0.5;
+      b = (b - 0.5) * conFactor + 0.5;
+    }
+
+    // Saturasi / B&W
+    const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    if (preset === "bw") {
+      r = g = b = lum;
+    } else if (satFactor !== 1) {
+      r = lum + (r - lum) * satFactor;
+      g = lum + (g - lum) * satFactor;
+      b = lum + (b - lum) * satFactor;
+    }
+
+    d[i]     = Math.max(0, Math.min(255, Math.round(r * 255)));
+    d[i + 1] = Math.max(0, Math.min(255, Math.round(g * 255)));
+    d[i + 2] = Math.max(0, Math.min(255, Math.round(b * 255)));
+  }
+
+  // Pertajam Luminance-only
+  if (Number(le.sharp || 0) > 0) {
+    applySharpenCanvasData(d, outW, outH, Number(le.sharp) / 100);
+  }
+  ctx.putImageData(imgData, 0, 0);
+
+  // Vignette / Background Atas & Tepi Lebih Gelap
+  const vigVal = Number(le.vig || 0);
+  if (vigVal > 0) {
+    const grad = ctx.createRadialGradient(
+      outW * 0.5, outH * 0.56, Math.min(outW, outH) * 0.28,
+      outW * 0.5, outH * 0.52, Math.max(outW, outH) * 0.78
+    );
+    grad.addColorStop(0, "rgba(0,0,0,0)");
+    grad.addColorStop(1, `rgba(0,0,0,${(vigVal / 100) * 0.82})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, outW, outH);
+  }
+
+  // Logo Watermark Singaraja Soccerfield (opsional)
+  if (le.watermark && le.logoImg) {
+    const targetW = Math.max(60, Math.round(outW * 0.145));
+    const targetH = Math.round(le.logoImg.height * (targetW / le.logoImg.width));
+    const margin = Math.max(10, Math.round(outH * 0.018));
+    ctx.save();
+    ctx.globalAlpha = 0.92;
+    ctx.drawImage(le.logoImg, Math.round((outW - targetW) / 2), outH - targetH - margin, targetW, targetH);
+    ctx.restore();
+  }
+}
+
+async function downloadLutHd() {
+  if (!state.lutEditor.sourceImg) return;
+  const origLabel = el.btnLutDownload.innerHTML;
+  el.btnLutDownload.disabled = true;
+  el.btnLutDownload.innerHTML = "<span>Memproses HD...</span>";
+  try {
+    await new Promise((r) => setTimeout(r, 30));
+    const exportCanvas = document.createElement("canvas");
+    renderLutToCanvas(exportCanvas, 2048, false);
+    const blob = await new Promise((resolve) => exportCanvas.toBlob(resolve, "image/jpeg", 0.94));
+    if (!blob) throw new Error("Gagal membuat file JPEG.");
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const baseName = String(state.lutEditor.fileName || "foto").replace(/\.[^.]+$/, "");
+    a.href = url;
+    a.download = `${baseName}_${state.lutEditor.preset}_SSF.jpg`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    showToast("✅ Foto HD hasil LUT berhasil diunduh!");
+  } catch (err) {
+    showToast(err.message || "Gagal mengunduh foto.");
+  } finally {
+    el.btnLutDownload.disabled = false;
+    el.btnLutDownload.innerHTML = origLabel;
   }
 }
 
@@ -3952,8 +4466,84 @@ function bindUIEvents() {
   if (el.btnAdminLoyalty) el.btnAdminLoyalty.addEventListener("click", openAdminLoyaltyModal);
   if (el.btnAdminPhotos) el.btnAdminPhotos.addEventListener("click", openAdminPhotosModal);
 
-  // Halaman Privat Foto (?foto=TOKEN) & Admin Foto Drive events
+  // Halaman Privat Foto (?foto=TOKEN), Galeri Drive & Studio LUT Editor events
   if (el.btnExitPrivatePhoto) el.btnExitPrivatePhoto.addEventListener("click", closePrivatePhotoPage);
+  if (el.ppGalleryGrid) {
+    el.ppGalleryGrid.addEventListener("click", (ev) => {
+      const tile = ev.target.closest("[data-drive-file-id]");
+      if (!tile) return;
+      openLutEditorFromDrive(tile.dataset.driveFileId, tile.dataset.driveFileName);
+    });
+  }
+  if (el.btnPpLoadMore) {
+    el.btnPpLoadMore.addEventListener("click", () => {
+      if (state.privatePhotoToken && state.ppGalleryNextPage) {
+        loadPrivatePhotoGallery(state.privatePhotoToken, true);
+      }
+    });
+  }
+  if (el.ppLocalPhotoInput) {
+    el.ppLocalPhotoInput.addEventListener("change", (ev) => {
+      const f = ev.target.files?.[0];
+      if (f) openLutEditorFromLocalFile(f);
+      ev.target.value = "";
+    });
+  }
+  if (el.btnCloseLutEditor) el.btnCloseLutEditor.addEventListener("click", closeLutEditor);
+  if (el.lutEditorModal) {
+    el.lutEditorModal.addEventListener("click", (ev) => {
+      if (ev.target === el.lutEditorModal) closeLutEditor();
+    });
+  }
+  if (el.lutPresetStrip) {
+    el.lutPresetStrip.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-lut]");
+      if (!btn) return;
+      resetLutControls(btn.dataset.lut);
+    });
+  }
+  if (el.lutCropStrip) {
+    el.lutCropStrip.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-crop]");
+      if (!btn) return;
+      state.lutEditor.crop = btn.dataset.crop;
+      syncLutControlsToUi();
+      scheduleLutRender();
+    });
+  }
+  [
+    [el.slLutExp, el.valLutExp, "exp"],
+    [el.slLutCon, el.valLutCon, "con"],
+    [el.slLutSat, el.valLutSat, "sat"],
+    [el.slLutTemp, el.valLutTemp, "temp"],
+    [el.slLutSharp, el.valLutSharp, "sharp"],
+    [el.slLutVig, el.valLutVig, "vig"]
+  ].forEach(([slider, valEl, key]) => {
+    if (!slider) return;
+    slider.addEventListener("input", () => {
+      const v = Number(slider.value || 0);
+      state.lutEditor[key] = v;
+      if (valEl) valEl.textContent = v;
+      scheduleLutRender();
+    });
+  });
+  if (el.chkLutWatermark) {
+    el.chkLutWatermark.addEventListener("change", () => {
+      state.lutEditor.watermark = el.chkLutWatermark.checked;
+      scheduleLutRender();
+    });
+  }
+  if (el.btnLutCompare) {
+    const startCmp = (e) => { e.preventDefault(); state.lutEditor.comparing = true; scheduleLutRender(); };
+    const endCmp = () => { if (state.lutEditor.comparing) { state.lutEditor.comparing = false; scheduleLutRender(); } };
+    el.btnLutCompare.addEventListener("mousedown", startCmp);
+    el.btnLutCompare.addEventListener("touchstart", startCmp, { passive: false });
+    window.addEventListener("mouseup", endCmp);
+    window.addEventListener("touchend", endCmp);
+    window.addEventListener("touchcancel", endCmp);
+  }
+  if (el.btnLutReset) el.btnLutReset.addEventListener("click", () => resetLutControls("original"));
+  if (el.btnLutDownload) el.btnLutDownload.addEventListener("click", downloadLutHd);
   if (el.btnCloseAdminPhotos) el.btnCloseAdminPhotos.addEventListener("click", () => el.adminPhotosModal.classList.add("hidden"));
   if (el.adminPhotosModal) {
     el.adminPhotosModal.addEventListener("click", (ev) => {
