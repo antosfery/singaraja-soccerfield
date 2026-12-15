@@ -250,6 +250,12 @@ async function rebuildManualBundle(db) {
 async function finalizeOrderPaid(db, orderId, orderData, gatewayPayload = {}) {
   const nowIso = new Date().toISOString();
   const slots = Array.isArray(orderData.slots) ? orderData.slots : [];
+
+  // Baca payment_holds terlebih dahulu untuk cek apakah slot sudah keburu ditutup sementara di GoSport CMS!
+  const holdSnaps = await Promise.all(
+    slots.map((s) => db.collection("payment_holds").doc(s.slot_id).get().catch(() => null))
+  );
+
   const batch = db.batch();
 
   const channelLabel =
@@ -267,7 +273,14 @@ async function finalizeOrderPaid(db, orderId, orderData, gatewayPayload = {}) {
     ? `LUNAS ${channelLabel} (${formatRp(payAmt)})${promoNote} | Order ${orderId}`
     : `DP 50% ${channelLabel} (${formatRp(payAmt)}) | Sisa ${formatRp(remAmt)}${promoNote} | Order ${orderId}`;
 
-  for (const s of slots) {
+  slots.forEach((s, idx) => {
+    const hSnap = holdSnaps[idx];
+    const hData = hSnap && hSnap.exists ? (hSnap.data() || {}) : null;
+    const alreadyClosedInGosport =
+      Boolean(hData) &&
+      hData.order_id === orderId &&
+      hData.gosport_hold_status === "held_in_gosport";
+
     const manRef = db.collection("manual_closures").doc(s.slot_id);
     batch.set(manRef, {
       slot_id: s.slot_id,
@@ -278,7 +291,12 @@ async function finalizeOrderPaid(db, orderId, orderData, gatewayPayload = {}) {
       no_wa: orderData.no_hp || "",
       keterangan: ketText,
       aktivitas: "Singaraja Soccerfield - Mini Soccer",
-      gosport_status: "pending_gosport",
+      gosport_status: alreadyClosedInGosport ? "synced_gosport" : "pending_gosport",
+      ...(alreadyClosedInGosport ? {
+        gosport_synced_at: nowIso,
+        gosport_sync_note: "Sudah ditutup di GoSport CMS sejak awal checkout DOKU",
+        gosport_row_key: hData.gosport_row_key || ""
+      } : {}),
       payment_status: isFull ? "full_paid" : "dp_paid",
       payment_type: isFull ? "full" : "dp50",
       payment_gateway: "doku",
@@ -297,7 +315,7 @@ async function finalizeOrderPaid(db, orderId, orderData, gatewayPayload = {}) {
 
     const holdRef = db.collection("payment_holds").doc(s.slot_id);
     batch.delete(holdRef);
-  }
+  });
 
   batch.set(db.collection("payment_orders").doc(orderId), {
     status: "paid",
@@ -332,12 +350,27 @@ async function finalizeOrderPaid(db, orderId, orderData, gatewayPayload = {}) {
 async function releaseOrderHolds(db, orderId, orderData, newStatus) {
   const nowIso = new Date().toISOString();
   const slots = Array.isArray(orderData.slots) ? orderData.slots : [];
+  const holdSnaps = await Promise.all(
+    slots.map((s) => db.collection("payment_holds").doc(s.slot_id).get().catch(() => null))
+  );
   const batch = db.batch();
 
-  for (const s of slots) {
+  slots.forEach((s, idx) => {
     const holdRef = db.collection("payment_holds").doc(s.slot_id);
-    batch.delete(holdRef);
-  }
+    const hSnap = holdSnaps[idx];
+    const hData = hSnap && hSnap.exists ? (hSnap.data() || {}) : null;
+    if (hData && hData.order_id === orderId && hData.gosport_hold_status === "held_in_gosport" && hData.gosport_row_key) {
+      // Tandai agar worker laptop menghapus KHUSUS baris hold ini (exact gosport_row_key) di GoSport CMS!
+      batch.set(holdRef, {
+        expires_at_ms: 0,
+        gosport_hold_status: "pending_hold_release",
+        release_reason: newStatus,
+        updated_at: nowIso
+      }, { merge: true });
+    } else {
+      batch.delete(holdRef);
+    }
+  });
 
   batch.set(db.collection("payment_orders").doc(orderId), {
     status: newStatus,

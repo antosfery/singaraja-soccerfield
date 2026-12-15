@@ -353,14 +353,17 @@ class GosportCmsSession:
         except Exception:
             pass
 
-    def get_page1_ongoing_slots(self) -> set[tuple[str, int]]:
-        """Ambil seluruh slot Ongoing dari Page 1 (100/halaman) untuk cek anti-double-tutup (~0.5 detik)."""
+    def get_page1_ongoing_rows(self) -> tuple[set[tuple[str, int]], dict[str, dict]]:
+        """Ambil seluruh baris Ongoing Page 1 beserta `data-row-key` uniknya untuk anti-double-tutup & hapus presisi."""
         self.ensure_on_tutup_page(wait_for_login=False, force_reload=True)
         ongoing_slots: set[tuple[str, int]] = set()
+        rows_by_key: dict[str, dict] = {}
         rows = self.page.locator(".ant-table-row")
         count = rows.count()
         for i in range(count):
-            cells = rows.nth(i).locator("td").all_inner_texts()
+            row_el = rows.nth(i)
+            row_key = (row_el.get_attribute("data-row-key") or "").strip()
+            cells = row_el.locator("td").all_inner_texts()
             if len(cells) < 6:
                 continue
             status = cells[5].strip().lower()
@@ -370,7 +373,21 @@ class GosportCmsSession:
             p_end = parse_gosport_dt(cells[4].strip())
             if p_start and p_end:
                 ongoing_slots |= expand_hours(p_start[0], p_start[1], p_end[0], p_end[1])
-        return ongoing_slots
+                if row_key:
+                    rows_by_key[row_key] = {
+                        "row_key": row_key,
+                        "start_date": p_start[0].strftime("%Y-%m-%d"),
+                        "start_hour": p_start[1],
+                        "end_date": p_end[0].strftime("%Y-%m-%d"),
+                        "end_hour": p_end[1],
+                        "status": status,
+                    }
+        return ongoing_slots, rows_by_key
+
+    def get_page1_ongoing_slots(self) -> set[tuple[str, int]]:
+        """Ambil seluruh slot Ongoing dari Page 1 (100/halaman) untuk cek anti-double-tutup (~0.5 detik)."""
+        slots, _ = self.get_page1_ongoing_rows()
+        return slots
 
     def _select_date(self, input_locator, target_date_str: str):
         target_y, target_m, _ = [int(x) for x in target_date_str.split("-")]
@@ -483,6 +500,101 @@ class GosportCmsSession:
                 pass
             raise
 
+    def submit_arena_tutup_and_capture_key(self, aktivitas: str, target_date: str, start_hour: int, end_hour: int) -> str:
+        """Tutup 1 blok jadwal lalu tangkap `data-row-key` unik yang BARU dibuat agar hapus hold 100% presisi."""
+        _, before_rows = self.get_page1_ongoing_rows()
+        before_keys = set(before_rows.keys())
+
+        self.submit_arena_tutup(aktivitas, target_date, start_hour, end_hour)
+        time.sleep(0.6)
+
+        _, after_rows = self.get_page1_ongoing_rows()
+        new_keys = [
+            k for k, info in after_rows.items()
+            if k not in before_keys
+            and info["start_date"] == target_date
+            and info["end_date"] == target_date
+            and info["start_hour"] == start_hour
+            and info["end_hour"] == end_hour
+        ]
+        if len(new_keys) == 1:
+            return new_keys[0]
+        if new_keys:
+            new_keys.sort(key=lambda x: int(x) if x.isdigit() else 0, reverse=True)
+            return new_keys[0]
+        return ""
+
+    def delete_arena_tutup_by_exact_key(self, row_key: str, target_date: str, start_hour: int, end_hour: int) -> bool:
+        """
+        PENGAMAN SUPER KETAT ANTI-SALAH-HAPUS:
+        Hanya menghapus 1 baris yang `data-row-key`-nya 100% cocok + status Ongoing + tanggal & jam persis sama!
+        """
+        clean_key = str(row_key or "").strip()
+        if not clean_key or not clean_key.isdigit():
+            log(f"ABORT HAPUS: row_key tidak valid ({clean_key!r}) -> tidak menyentuh jadwal lain!")
+            return False
+
+        _, rows_by_key = self.get_page1_ongoing_rows()
+        info = rows_by_key.get(clean_key)
+        if not info:
+            log(f"SKIP HAPUS: baris data-row-key={clean_key} sudah tidak berstatus Ongoing di GoSport CMS.")
+            return True
+
+        # Verifikasi silang tanggal & jam 100% persis sebelum menyentuh tombol hapus!
+        if (
+            info["start_date"] != target_date
+            or info["end_date"] != target_date
+            or info["start_hour"] != start_hour
+            or info["end_hour"] != end_hour
+        ):
+            log(
+                f"ABORT HAPUS KEAMANAN: data-row-key={clean_key} punya jadwal "
+                f"({info['start_date']} {info['start_hour']:02d}:00-{info['end_hour']:02d}:00) "
+                f"tidak cocok target ({target_date} {start_hour:02d}:00-{end_hour:02d}:00)!"
+            )
+            return False
+
+        row_loc = self.page.locator(f'tr.ant-table-row[data-row-key="{clean_key}"]')
+        if row_loc.count() != 1:
+            log(f"ABORT HAPUS: ditemukan {row_loc.count()} baris untuk data-row-key={clean_key} (harus tepat 1).")
+            return False
+
+        del_btn = row_loc.locator("button.ant-btn-danger").first
+        if del_btn.count() == 0:
+            log(f"ABORT HAPUS: tombol hapus tidak ditemukan pada baris data-row-key={clean_key}.")
+            return False
+
+        del_btn.scroll_into_view_if_needed()
+        del_btn.click()
+        time.sleep(0.35)
+
+        confirm_selectors = [
+            ".ant-modal-confirm .ant-btn-primary",
+            ".ant-modal-confirm .ant-btn-danger",
+            ".ant-popover:not(.ant-popover-hidden) .ant-btn-primary",
+            ".ant-modal-content .ant-btn-primary",
+        ]
+        confirmed = False
+        for sel in confirm_selectors:
+            btn = self.page.locator(sel).last
+            if btn.count() > 0 and btn.is_visible():
+                btn.click()
+                confirmed = True
+                break
+        if not confirmed:
+            ok_btn = self.page.get_by_role("button", name=re.compile(r"^(ya|yes|ok|hapus|delete|confirm)$", re.I)).last
+            if ok_btn.count() > 0 and ok_btn.is_visible():
+                ok_btn.click()
+                confirmed = True
+
+        time.sleep(1.0)
+        _, after_rows = self.get_page1_ongoing_rows()
+        if clean_key not in after_rows:
+            log(f"SUKSES LEPAS HOLD GOSPORT: baris data-row-key={clean_key} [{target_date} {start_hour:02d}:00-{end_hour:02d}:00] dibuka kembali.")
+            return True
+        log(f"PERINGATAN: baris data-row-key={clean_key} masih muncul setelah klik hapus (confirmed={confirmed}).")
+        return False
+
 
 def init_firestore(sa_path: Path):
     import firebase_admin
@@ -587,11 +699,209 @@ def process_pending_groups(db, cms: GosportCmsSession, api_key: str, pending_doc
             log(f"ERROR tutup [{d_str} {group['start_hour']:02d}:00-{group['end_hour']:02d}:00]: {exc}")
 
 
+def check_order_status_on_server(order_id: str) -> str:
+    """Cek status final order langsung ke Vercel /api/payment-status (DOKU API) sebelum melepas hold!"""
+    if not order_id:
+        return ""
+    url = f"https://singarajasoccerfield.my.id/api/payment-status?order_id={urllib.parse.quote(order_id)}"
+    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "GoSportHoldWorker/1.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+            return str(data.get("status") or "").lower()
+    except Exception as exc:
+        log(f"  [Hold Check] Gagal cek status server untuk {order_id}: {exc}")
+        return ""
+
+
+def process_payment_holds(db, cms: GosportCmsSession, api_key: str):
+    """
+    Opsi A — Kunci Sementara GoSport saat Checkout DOKU (10 Menit) & Lepas Aman jika Cancel/Expired:
+    1) pending_hold_close (masih aktif): tutup sementara di GoSport CMS & catat exact `data-row-key`.
+    2) pending_hold_release / held_in_gosport expired (> 10 menit + 30 dtk toleransi):
+       - Cek 4 lapis: order_id bukan paid (cek DOKU API), manual_closures tidak ada, exact data-row-key,
+         dan tanggal + jam persis sama! Tidak mungkin menghapus jadwal tutup lainnya!
+    """
+    now_ms = int(time.time() * 1000)
+    all_holds = []
+    for doc in db.collection("payment_holds").stream():
+        d = doc.to_dict() or {}
+        d["slot_id"] = doc.id
+        all_holds.append(d)
+    if not all_holds:
+        return
+
+    # --- A) PROSES PENUTUPAN SEMENTARA (pending_hold_close) ---
+    to_close = [
+        h for h in all_holds
+        if h.get("gosport_hold_status") == "pending_hold_close"
+        and int(h.get("expires_at_ms") or 0) > now_ms
+    ]
+    if to_close:
+        # Kelompokkan per order_id + tanggal + blok jam berurutan agar 1 baris hold = 1 data-row-key unik!
+        by_order_date: dict[tuple[str, str], list[dict]] = {}
+        for h in to_close:
+            key = (str(h.get("order_id") or ""), str(h.get("date") or ""))
+            by_order_date.setdefault(key, []).append(h)
+
+        ongoing_slots = cms.get_page1_ongoing_slots()
+        upcoming_cache: dict[str, dict[int, dict]] = {}
+
+        for (oid, d_str), items in by_order_date.items():
+            if not oid or not d_str:
+                continue
+            items.sort(key=lambda x: int(x.get("hour") or int(str(x.get("time", "0")).split(":")[0])))
+            # Pecah jadi rentang jam berurutan
+            blocks: list[list[dict]] = []
+            for it in items:
+                hr = int(it.get("hour") or int(str(it.get("time", "0")).split(":")[0]))
+                it["_hr"] = hr
+                if blocks and blocks[-1][-1]["_hr"] + 1 == hr:
+                    blocks[-1].append(it)
+                else:
+                    blocks.append([it])
+
+            if d_str not in upcoming_cache:
+                upcoming_cache[d_str] = fetch_upcoming_for_date(api_key, d_str)
+            up_day = upcoming_cache[d_str]
+
+            for blk in blocks:
+                sh = blk[0]["_hr"]
+                eh = blk[-1]["_hr"]
+                akt = str(blk[0].get("aktivitas") or DEFAULT_AKTIVITAS)
+                # Cek jika sudah ada di Upcoming GoSport atau SUDAH tertutup sebelum hold -> JANGAN buat/hapus!
+                if any(h in up_day for h in range(sh, eh + 1)):
+                    log(f"HOLD SKIP [{oid} {d_str} {sh:02d}:00-{eh:02d}:00]: sudah ada di Upcoming GoSport.")
+                    for it in blk:
+                        db.collection("payment_holds").document(it["slot_id"]).set({
+                            "gosport_hold_status": "skipped_upcoming",
+                            "updated_at": now_wita_str(),
+                        }, merge=True)
+                    continue
+
+                if any((d_str, h) in ongoing_slots for h in range(sh, eh + 1)):
+                    log(f"HOLD SKIP [{oid} {d_str} {sh:02d}:00-{eh:02d}:00]: sebagian/seluruh jam sudah tertutup sebelumnya -> ditandai preexisting_closed (tidak akan disentuh).")
+                    for it in blk:
+                        db.collection("payment_holds").document(it["slot_id"]).set({
+                            "gosport_hold_status": "preexisting_closed",
+                            "updated_at": now_wita_str(),
+                        }, merge=True)
+                    continue
+
+                try:
+                    t0 = time.perf_counter()
+                    row_key = cms.submit_arena_tutup_and_capture_key(akt, d_str, sh, eh)
+                    for h in range(sh, eh + 1):
+                        ongoing_slots.add((d_str, h))
+                    el = time.perf_counter() - t0
+                    log(
+                        f"HOLD GOSPORT AKTIF [{oid} {d_str} {sh:02d}:00-{eh:02d}:00] "
+                        f"data-row-key={row_key or 'UNKNOWN'} ({el:.1f} dtk)"
+                    )
+                    batch = db.batch()
+                    for it in blk:
+                        batch.set(db.collection("payment_holds").document(it["slot_id"]), {
+                            "gosport_hold_status": "held_in_gosport",
+                            "gosport_row_key": row_key,
+                            "gosport_hold_date": d_str,
+                            "gosport_hold_start_hour": sh,
+                            "gosport_hold_end_hour": eh,
+                            "gosport_held_at": now_wita_str(),
+                        }, merge=True)
+                    batch.commit()
+                except Exception as exc:
+                    log(f"ERROR hold GoSport [{oid} {d_str} {sh:02d}:00-{eh:02d}:00]: {exc}")
+
+    # --- B) PROSES PELEPASAN HOLD EXPIRED / CANCEL (4 LAPIS PENGAMAN!) ---
+    grace_ms = 30_000  # 30 detik toleransi setelah batas 10 menit DOKU
+    to_release = [
+        h for h in all_holds
+        if h.get("gosport_hold_status") == "pending_hold_release"
+        or (
+            h.get("gosport_hold_status") == "held_in_gosport"
+            and int(h.get("expires_at_ms") or 0) > 0
+            and int(h.get("expires_at_ms") or 0) + grace_ms < now_ms
+        )
+        or (
+            h.get("gosport_hold_status") in ("pending_hold_close", "preexisting_closed", "skipped_upcoming", None, "")
+            and int(h.get("expires_at_ms") or 0) > 0
+            and int(h.get("expires_at_ms") or 0) + grace_ms < now_ms
+        )
+    ]
+    if not to_release:
+        return
+
+    # Kelompokkan berdasarkan (order_id, gosport_row_key) agar 1 baris CMS dihapus 1x saja!
+    rel_groups: dict[tuple[str, str], list[dict]] = {}
+    for h in to_release:
+        rk = str(h.get("gosport_row_key") or "").strip()
+        oid = str(h.get("order_id") or "").strip()
+        rel_groups.setdefault((oid, rk), []).append(h)
+
+    for (oid, row_key), items in rel_groups.items():
+        # Jika tidak pernah dibuat baris hold baru di GoSport (atau preexisting_closed), hapus dokumen hold Firestore saja!
+        hold_st = str(items[0].get("gosport_hold_status") or "")
+        if not row_key or hold_st not in ("held_in_gosport", "pending_hold_release"):
+            batch = db.batch()
+            for it in items:
+                batch.delete(db.collection("payment_holds").document(it["slot_id"]))
+            batch.commit()
+            continue
+
+        # PENGAMAN LAPIS 1: Cek status order langsung ke server DOKU (/api/payment-status) bila masih pending!
+        order_doc = db.collection("payment_orders").document(oid).get() if oid else None
+        order_data = order_doc.to_dict() if (order_doc and order_doc.exists) else {}
+        order_status = str(order_data.get("status") or "").lower()
+
+        if order_status == "pending":
+            srv_status = check_order_status_on_server(oid)
+            if srv_status:
+                order_status = srv_status
+
+        if order_status == "paid":
+            log(f"AMAN! Order {oid} ternyata SUDAH LUNAS -> BATALKAN hapus hold data-row-key={row_key} (tetap tertutup di GoSport)!")
+            batch = db.batch()
+            for it in items:
+                batch.delete(db.collection("payment_holds").document(it["slot_id"]))
+            batch.commit()
+            continue
+
+        # PENGAMAN LAPIS 2: Pastikan TIDAK ADA satupun slot di manual_closures (booking lunas / tutup manual Admin)!
+        any_in_manual = False
+        for it in items:
+            msnap = db.collection("manual_closures").document(it["slot_id"]).get()
+            if msnap.exists:
+                any_in_manual = True
+                log(f"AMAN! Slot {it['slot_id']} sudah ada di manual_closures -> BATALKAN hapus data-row-key={row_key}!")
+                break
+        if any_in_manual:
+            batch = db.batch()
+            for it in items:
+                batch.delete(db.collection("payment_holds").document(it["slot_id"]))
+            batch.commit()
+            continue
+
+        # PENGAMAN LAPIS 3 & 4: Hapus HANYA baris dengan exact data-row-key + tanggal & jam persis sama!
+        d_str = str(items[0].get("gosport_hold_date") or items[0].get("date") or "")
+        sh = int(items[0].get("gosport_hold_start_hour") or items[0].get("hour") or 0)
+        eh = int(items[0].get("gosport_hold_end_hour") or items[0].get("hour") or 0)
+
+        try:
+            ok_del = cms.delete_arena_tutup_by_exact_key(row_key, d_str, sh, eh)
+            if ok_del:
+                batch = db.batch()
+                for it in items:
+                    batch.delete(db.collection("payment_holds").document(it["slot_id"]))
+                batch.commit()
+        except Exception as exc:
+            log(f"ERROR lepas hold GoSport [{oid} key={row_key}]: {exc}")
+
+
 def main():
     load_dotenv(DEFAULT_ENV_PATH)
 
-    parser = argparse.ArgumentParser(description="Real-time GoSport CMS Auto-Close Worker (~2-3 detik)")
-    parser.add_argument("--once", action="store_true", help="Proses antrean pending_gosport 1x lalu keluar")
+    parser = argparse.ArgumentParser(description="Real-time GoSport CMS Auto-Close + Safe 10-Min Hold Worker")
+    parser.add_argument("--once", action="store_true", help="Proses antrean pending_gosport & payment_holds 1x lalu keluar")
     parser.add_argument("--headless", action="store_true", help="Jalankan browser tanpa jendela (hanya setelah pernah login 1x)")
     parser.add_argument("--sa-path", default=str(DEFAULT_SA_PATH))
     parser.add_argument("--profile-dir", default=str(DEFAULT_PROFILE_DIR))
@@ -610,17 +920,18 @@ def main():
     pending_query = db.collection("manual_closures").where(
         filter=FieldFilter("gosport_status", "==", "pending_gosport")
     )
+    holds_col = db.collection("payment_holds")
 
     if args.once:
         docs = {d.id: {**d.to_dict(), "slot_id": d.id} for d in pending_query.stream()}
-        if not docs:
-            log("Tidak ada jadwal pending_gosport saat ini.")
-        else:
+        if docs:
             process_pending_groups(db, cms, api_key, docs)
+        process_payment_holds(db, cms, api_key)
         cms.stop()
         return
 
     event_q: queue.Queue[dict[str, dict]] = queue.Queue()
+    hold_trigger_q: queue.Queue[bool] = queue.Queue()
 
     def on_snapshot(col_snapshot, changes, read_time):
         docs = {}
@@ -631,34 +942,62 @@ def main():
         if docs:
             event_q.put(docs)
 
-    watch = pending_query.on_snapshot(on_snapshot)
-    log("Worker AKTIF & STANDBY! Menunggu booking baru (gosport_status == 'pending_gosport') secara real-time...")
+    def on_holds_snapshot(col_snapshot, changes, read_time):
+        if col_snapshot:
+            hold_trigger_q.put(True)
 
+    watch = pending_query.on_snapshot(on_snapshot)
+    watch_holds = holds_col.on_snapshot(on_holds_snapshot)
+    log("Worker AKTIF & STANDBY! Memantau booking lunas + hold checkout DOKU 10 menit secara real-time...")
+
+    last_hold_sweep = 0.0
     try:
         while True:
+            got_manual = None
+            got_hold = False
             try:
-                latest_docs = event_q.get(timeout=1.0)
+                got_manual = event_q.get(timeout=1.0)
             except queue.Empty:
-                continue
+                pass
 
-            # Debounce 0.8 detik agar booking 2-4 jam berurutan dari Admin/Midtrans terkumpul dalam 1 blok
-            time.sleep(0.8)
             while True:
                 try:
-                    latest_docs = event_q.get_nowait()
+                    got_hold = hold_trigger_q.get_nowait() or got_hold
                 except queue.Empty:
                     break
 
-            try:
-                process_pending_groups(db, cms, api_key, latest_docs)
-            except Exception as exc:
-                log(f"Kesalahan saat memproses antrean: {exc}")
-                time.sleep(3)
+            if got_manual is not None:
+                time.sleep(0.8)
+                while True:
+                    try:
+                        got_manual = event_q.get_nowait()
+                    except queue.Empty:
+                        break
+                try:
+                    process_pending_groups(db, cms, api_key, got_manual)
+                except Exception as exc:
+                    log(f"Kesalahan saat memproses antrean manual: {exc}")
+                    time.sleep(3)
+
+            now_mono = time.monotonic()
+            if got_hold or (now_mono - last_hold_sweep >= 10.0):
+                last_hold_sweep = now_mono
+                if got_hold:
+                    time.sleep(0.5)
+                try:
+                    process_payment_holds(db, cms, api_key)
+                except Exception as exc:
+                    log(f"Kesalahan saat memproses hold DOKU: {exc}")
+                    time.sleep(3)
     except KeyboardInterrupt:
         log("Worker dihentikan oleh pengguna.")
     finally:
         try:
             watch.unsubscribe()
+        except Exception:
+            pass
+        try:
+            watch_holds.unsubscribe()
         except Exception:
             pass
         cms.stop()

@@ -1906,7 +1906,7 @@ async function handleCreatePayment(ev) {
       // Mode Simulasi Lokal (localhost tanpa backend Vercel)
       const rand = Math.floor(1000 + Math.random() * 9000);
       const orderId = `SANDBOX-${slots[0].date.replace(/-/g, "")}-${pad2(slots[0].hour)}00-${rand}`;
-      const expiresAtMs = Date.now() + 15 * 60 * 1000;
+      const expiresAtMs = Date.now() + 10 * 60 * 1000;
       const qrData = `SINGARAJA-SOCCERFIELD|DOKU-DEMO|${orderId}|GROSS:${gross}|${nama}`;
       order = {
         order_id: orderId,

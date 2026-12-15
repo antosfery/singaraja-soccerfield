@@ -201,12 +201,34 @@ module.exports = async function handler(req, res) {
     }
 
     const nowMs = Date.now();
-    const expiryMinutes = 15;
+    const expiryMinutes = 10; // Batas bayar DOKU maksimal 10 menit agar slot cepat kembali jika batal
     const expiresAtMs = nowMs + expiryMinutes * 60 * 1000;
     const expiresAtIso = new Date(expiresAtMs).toISOString();
     const rand = Math.floor(1000 + Math.random() * 9000);
     const firstSlot = slots[0];
     const orderId = `SSF-${firstSlot.date.replace(/-/g, "")}-${pad2(firstSlot.hour)}00-${rand}`;
+
+    // Anti-spam: batasi maksimal 2 order pending aktif per nomor HP agar tidak bisa mengunci slot iseng
+    const phoneKey = normalizePhoneLocal(noHp);
+    const activePhoneHolds = await db
+      .collection("payment_holds")
+      .where("no_hp_key", "==", phoneKey)
+      .get()
+      .catch(() => null);
+    if (activePhoneHolds && !activePhoneHolds.empty) {
+      const activeOrders = new Set();
+      activePhoneHolds.forEach((doc) => {
+        const hd = doc.data() || {};
+        if (Number(hd.expires_at_ms || 0) > nowMs && hd.order_id) {
+          activeOrders.add(hd.order_id);
+        }
+      });
+      if (activeOrders.size >= 2) {
+        return res.status(429).json({
+          error: "Anda masih memiliki 2 transaksi menunggu pembayaran. Selesaikan dulu atau tunggu 10 menit sebelum membuat pesanan baru."
+        });
+      }
+    }
 
     // 1) Kunci slot secara ATOMIK (anti-bentrok terhadap GoSport Upcoming, Tutup Manual, & Hold pelanggan lain)
     await db.runTransaction(async (tx) => {
@@ -235,6 +257,12 @@ module.exports = async function handler(req, res) {
               { statusCode: 409 }
             );
           }
+          if (holdData.gosport_hold_status === "pending_hold_release") {
+            throw Object.assign(
+              new Error(`Jadwal ${s.date} jam ${s.time} sedang dibuka kembali dari transaksi sebelumnya. Coba 5 detik lagi.`),
+              { statusCode: 409 }
+            );
+          }
         }
       }
 
@@ -242,8 +270,14 @@ module.exports = async function handler(req, res) {
         tx.set(db.collection("payment_holds").doc(s.slot_id), {
           slot_id: s.slot_id,
           date: s.date,
+          hour: s.hour,
           time: s.time,
           order_id: orderId,
+          nama,
+          no_hp: noHp,
+          no_hp_key: phoneKey,
+          aktivitas: "Singaraja Soccerfield - Mini Soccer",
+          gosport_hold_status: "pending_hold_close",
           expires_at_ms: expiresAtMs,
           expires_at: expiresAtIso,
           created_at: new Date(nowMs).toISOString()
