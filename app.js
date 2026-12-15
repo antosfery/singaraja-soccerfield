@@ -1746,7 +1746,7 @@ function getPaymentApiBase() {
   }
   const host = window.location.hostname;
   if (host === "localhost" || host === "127.0.0.1") return "";
-  return getVercelApiBase();
+  return window.location.origin;
 }
 
 async function handleCreatePayment(ev) {
