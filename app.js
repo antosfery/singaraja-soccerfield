@@ -468,6 +468,12 @@ function formatDateLong(dateStr) {
   return `${HARI_ID[dt.getDay()]}, ${d} ${BULAN_ID[m - 1]} ${y}`;
 }
 
+function formatDateShort(dateStr) {
+  const [y, m, d] = String(dateStr || "").split("-").map(Number);
+  if (!y || !m || !d) return String(dateStr || "");
+  return `${d} ${BULAN_SHORT[m - 1] || m} ${y}`;
+}
+
 function formatRp(num) {
   if (!num) return "";
   return "Rp " + Number(num).toLocaleString("id-ID");
