@@ -265,8 +265,8 @@ async function handleDriveProxyImage(token, sessionData, fileId, sig, res) {
     return res.status(403).json({ ok: false, error: "Akses foto tidak valid untuk sesi privat ini." });
   }
 
-  // Hemat 95% bandwidth Vercel: ambil resolusi tajam 2048px siap IG (~400-600 KB) dari CDN Google, fallback ke alt=media
-  let imgResp = await fetch(`https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w2048`, {
+  // Resolusi Ultra-HD 3840px (~1.2-1.8 MB): tetap tajam bening bahkan setelah di-crop vertikal 9:16 Story!
+  let imgResp = await fetch(`https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w3840`, {
     redirect: "follow"
   });
   if (!imgResp.ok) {

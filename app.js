@@ -3773,18 +3773,18 @@ function closeSlomoPlayer() {
 
 const LUT_PRESET_DEFAULTS = {
   original:   { exp: 0, con: 0, sat: 0, temp: 0, sharp: 0, vig: 0 },
-  sss3255:    { exp: 4, con: 10, sat: 4, temp: 0, sharp: 35, vig: 18 },
-  champions:  { exp: 3, con: 18, sat: 8, temp: -10, sharp: 42, vig: 26 },
-  premier:    { exp: 6, con: 12, sat: 10, temp: 2, sharp: 38, vig: 12 },
-  derby:      { exp: -3, con: 24, sat: -4, temp: 4, sharp: 45, vig: 34 },
-  emerald:    { exp: 3, con: 14, sat: 8, temp: -4, sharp: 34, vig: 20 },
-  floodlight: { exp: 7, con: 16, sat: 6, temp: -14, sharp: 40, vig: 22 },
-  retro90:    { exp: 4, con: 6, sat: -8, temp: 14, sharp: 15, vig: 24 },
-  night:      { exp: 8, con: 16, sat: 10, temp: -6, sharp: 40, vig: 24 },
-  sunset:     { exp: 5, con: 8, sat: 12, temp: 18, sharp: 20, vig: 15 },
-  vivid:      { exp: 4, con: 14, sat: 24, temp: 3, sharp: 30, vig: 10 },
-  cinema:     { exp: -2, con: 18, sat: -6, temp: 6, sharp: 25, vig: 28 },
-  bw:         { exp: 4, con: 24, sat: -40, temp: 0, sharp: 45, vig: 22 }
+  sss3255:    { exp: 3, con: 8, sat: 4, temp: 0, sharp: 0, vig: 14 },
+  champions:  { exp: 3, con: 14, sat: 8, temp: -10, sharp: 10, vig: 22 },
+  premier:    { exp: 5, con: 10, sat: 10, temp: 2, sharp: 12, vig: 10 },
+  derby:      { exp: -2, con: 20, sat: -4, temp: 4, sharp: 14, vig: 30 },
+  emerald:    { exp: 3, con: 12, sat: 8, temp: -4, sharp: 8, vig: 16 },
+  floodlight: { exp: 6, con: 14, sat: 6, temp: -14, sharp: 12, vig: 18 },
+  retro90:    { exp: 4, con: 6, sat: -8, temp: 14, sharp: 0, vig: 20 },
+  night:      { exp: 6, con: 14, sat: 10, temp: -6, sharp: 10, vig: 20 },
+  sunset:     { exp: 5, con: 8, sat: 12, temp: 18, sharp: 0, vig: 14 },
+  vivid:      { exp: 4, con: 12, sat: 22, temp: 3, sharp: 8, vig: 8 },
+  cinema:     { exp: -2, con: 16, sat: -6, temp: 6, sharp: 6, vig: 24 },
+  bw:         { exp: 4, con: 20, sat: -40, temp: 0, sharp: 14, vig: 18 }
 };
 
 function ensureLutLogoLoaded() {
@@ -3856,7 +3856,7 @@ function openLutEditorFromDrive(fileId, fileSig, fileName) {
   const token = state.privatePhotoToken;
   if (!token || !fileId) return;
   state.lutEditor.fileName = fileName || "foto-singaraja.jpg";
-  openLutEditorModalShell(`Edit LUT: ${state.lutEditor.fileName}`, "Mengambil foto tajam 2K dari Google Drive...");
+  openLutEditorModalShell(`Edit LUT: ${state.lutEditor.fileName}`, "Mengambil foto Ultra-HD 4K dari Google Drive...");
 
   const img = new Image();
   img.crossOrigin = "anonymous";
@@ -3959,12 +3959,12 @@ function computeCropRect(srcW, srcH, cropMode) {
 function applySharpenCanvasData(data, w, h, strength01) {
   if (strength01 <= 0.01) return;
   const copy = new Uint8ClampedArray(data);
-  const amt = strength01 * 0.85;
+  const amt = strength01 * 0.45;
   for (let y = 1; y < h - 1; y++) {
     const rowOff = y * w;
     for (let x = 1; x < w - 1; x++) {
       const idx = (rowOff + x) * 4;
-      // Luminance-only 3x3 unsharp mask (tajam bersih tanpa bintik warna!)
+      // Luminance-only 3x3 unsharp mask halus (threshold=8 agar kulit & background bebas grain/pecah!)
       const lC = 0.2126 * copy[idx] + 0.7152 * copy[idx + 1] + 0.0722 * copy[idx + 2];
       const idxT = idx - w * 4, idxB = idx + w * 4, idxL = idx - 4, idxR = idx + 4;
       const lAvg = (
@@ -3974,8 +3974,8 @@ function applySharpenCanvasData(data, w, h, strength01) {
         (0.2126 * copy[idxR] + 0.7152 * copy[idxR + 1] + 0.0722 * copy[idxR + 2])
       ) * 0.25;
       const diff = lC - lAvg;
-      if (Math.abs(diff) > 3.5) {
-        const delta = diff * amt;
+      if (Math.abs(diff) > 8.0) {
+        const delta = Math.max(-24, Math.min(24, diff * amt));
         data[idx]     = Math.max(0, Math.min(255, copy[idx] + delta));
         data[idx + 1] = Math.max(0, Math.min(255, copy[idx + 1] + delta));
         data[idx + 2] = Math.max(0, Math.min(255, copy[idx + 2] + delta));
@@ -3997,6 +3997,8 @@ function renderLutToCanvas(canvas, maxLongSide, showOriginalOnly = false) {
   canvas.width = outW;
   canvas.height = outH;
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
 
   if (showOriginalOnly) return;
@@ -4185,8 +4187,8 @@ async function downloadLutHd() {
   try {
     await new Promise((r) => setTimeout(r, 30));
     const exportCanvas = document.createElement("canvas");
-    renderLutToCanvas(exportCanvas, 2048, false);
-    const blob = await new Promise((resolve) => exportCanvas.toBlob(resolve, "image/jpeg", 0.94));
+    renderLutToCanvas(exportCanvas, 3840, false);
+    const blob = await new Promise((resolve) => exportCanvas.toBlob(resolve, "image/jpeg", 0.96));
     if (!blob) throw new Error("Gagal membuat file JPEG.");
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
