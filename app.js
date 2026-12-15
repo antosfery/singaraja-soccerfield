@@ -4702,7 +4702,7 @@ async function loadPrivatePhotoGallery(token, append = false) {
     if (!resp.ok || !data.ok) {
       if (data.needs_api_key) {
         el.ppGalleryStatus.textContent =
-          "Galeri langsung dari Drive aktif begitu Google Drive API Key dipasang di Vercel. Sementara itu, klik 'Buka Folder Google Drive' di atas atau tombol '📁 Foto HP' untuk langsung pakai Editor LUT!";
+          "Galeri langsung dari Drive aktif begitu Google Drive API Key dipasang di Vercel. Sementara itu, klik 'Klik Untuk Membuka Semua Foto & Slomo' di atas atau tombol '📁 Foto HP' untuk langsung pakai Editor LUT!";
       } else {
         el.ppGalleryStatus.textContent = data.error || "Gagal memuat pratinjau folder Drive. Anda tetap bisa membuka folder langsung di tombol atas atau pilih '📁 Foto HP'.";
       }
@@ -4721,7 +4721,7 @@ async function loadPrivatePhotoGallery(token, append = false) {
       if (card) card.classList.add("has-gallery");
       renderPrivatePhotoGallery();
     } else {
-      el.ppGalleryStatus.textContent = "Belum ada file foto (JPG/PNG) di dalam folder ini. Klik 'Buka Folder Google Drive' di atas untuk melihat seluruh isi folder (termasuk video slomo).";
+      el.ppGalleryStatus.textContent = "Belum ada file foto (JPG/PNG) di dalam folder ini. Klik 'Klik Untuk Membuka Semua Foto & Slomo' di atas untuk melihat seluruh isi folder (termasuk video slomo).";
       el.ppGalleryStatus.classList.remove("hidden");
     }
 
