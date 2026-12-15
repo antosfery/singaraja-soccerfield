@@ -2132,7 +2132,17 @@ async function handleCreatePayment(ev) {
     showPaymentStep("qris");
 
     if (!order.isDemoLocal) {
-      state.payPollTimer = setInterval(() => checkPaymentStatus(true), 5000);
+      clearInterval(state.payPollTimer);
+      state.payPollTimer = setInterval(() => {
+        if (document.hidden) return;
+        const cur = state.activePaymentOrder;
+        if (!cur || (cur.expires_at_ms && Date.now() > Number(cur.expires_at_ms) + 45000)) {
+          clearInterval(state.payPollTimer);
+          state.payPollTimer = null;
+          return;
+        }
+        checkPaymentStatus(true);
+      }, 8000);
     }
   } catch (err) {
     el.payFormError.textContent = err.message || "Gagal membuat pembayaran.";
@@ -2169,7 +2179,17 @@ async function handleReturnFromDoku(orderId) {
       if (el.payQrBox) el.payQrBox.classList.add("hidden");
       startPaymentCountdown(data.expires_at_ms || Date.now() + 600000);
       showPaymentStep("qris");
-      state.payPollTimer = setInterval(() => checkPaymentStatus(true), 5000);
+      clearInterval(state.payPollTimer);
+      state.payPollTimer = setInterval(() => {
+        if (document.hidden) return;
+        const cur = state.activePaymentOrder;
+        if (!cur || (cur.expires_at_ms && Date.now() > Number(cur.expires_at_ms) + 45000)) {
+          clearInterval(state.payPollTimer);
+          state.payPollTimer = null;
+          return;
+        }
+        checkPaymentStatus(true);
+      }, 8000);
     }
     // Bersihkan query ?paid_order dari URL agar tidak terbuka ulang saat refresh
     const cleanUrl = window.location.pathname;

@@ -498,15 +498,13 @@ module.exports = async function handler(req, res) {
       await batch.commit();
     }
 
-    // Pastikan meta/manual_bundle selalu ada (hemat 98% read Firestore saat manual_closures berisi banyak Club 1 Thn!)
-    try {
-      const manBundleRef = db.collection("meta").doc("manual_bundle");
-      const manBundleSnap = await manBundleRef.get();
-      if (!manBundleSnap.exists || forceBundle) {
+    // Pastikan meta/manual_bundle hanya direbuild saat forceBundle=1 (hemat 1.440 read Firestore/hari!)
+    if (forceBundle) {
+      try {
         await rebuildManualBundle(db);
+      } catch (e) {
+        console.warn("sync manual_bundle:", e.message);
       }
-    } catch (e) {
-      console.warn("sync manual_bundle:", e.message);
     }
 
     // Perbarui meta/sync_status (1 write per eksekusi -> sangat hemat)

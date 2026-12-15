@@ -304,6 +304,7 @@ async function finalizeOrderPaid(db, orderId, orderData, gatewayPayload = {}) {
       payment_order_id: orderId,
       dp_amount: payAmt,
       pay_amount: payAmt,
+      remaining_amount: remAmt,
       discount_amount: Number(orderData.discount_amount || 0),
       promo_label: orderData.promo_label || "",
       admin_fee: orderData.admin_fee || 0,
@@ -378,7 +379,6 @@ async function releaseOrderHolds(db, orderId, orderData, newStatus) {
   }, { merge: true });
 
   await batch.commit();
-  try { await rebuildManualBundle(db); } catch (e) { console.warn("rebuildManualBundle:", e.message); }
 }
 
 module.exports = {

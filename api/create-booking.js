@@ -55,9 +55,14 @@ function hashLoyaltyPin(phone, pin) {
   return crypto.createHash("sha256").update(`ssf-loyalty:${phone}:${String(pin).trim()}`).digest("hex");
 }
 
-function getTodayWitaStr() {
+function getWitaNowParts() {
   const now = new Date(Date.now() + 8 * 60 * 60 * 1000);
-  return `${now.getUTCFullYear()}-${pad2(now.getUTCMonth() + 1)}-${pad2(now.getUTCDate())}`;
+  const dateStr = `${now.getUTCFullYear()}-${pad2(now.getUTCMonth() + 1)}-${pad2(now.getUTCDate())}`;
+  return { dateStr, hour: now.getUTCHours() };
+}
+
+function getTodayWitaStr() {
+  return getWitaNowParts().dateStr;
 }
 
 async function resolveServerPromo(db, subtotal, body) {
@@ -167,6 +172,14 @@ module.exports = async function handler(req, res) {
     if (!slots.length || slots.length > 8) {
       return res.status(400).json({ error: "Pilih minimal 1 jam (maksimal 8 jam per transaksi)." });
     }
+    const witaNow = getWitaNowParts();
+    for (const s of slots) {
+      if (s.date < witaNow.dateStr || (s.date === witaNow.dateStr && s.hour <= witaNow.hour)) {
+        return res.status(400).json({
+          error: `Jadwal ${s.date} jam ${s.time} sudah lewat. Silakan pilih jam lain yang tersedia.`
+        });
+      }
+    }
     if (nama.length < 2) {
       return res.status(400).json({ error: "Nama / Nama Tim wajib diisi." });
     }
@@ -257,9 +270,12 @@ module.exports = async function handler(req, res) {
               { statusCode: 409 }
             );
           }
-          if (holdData.gosport_hold_status === "pending_hold_release") {
+          if (
+            holdData.gosport_hold_status === "pending_hold_release" ||
+            holdData.gosport_hold_status === "held_in_gosport"
+          ) {
             throw Object.assign(
-              new Error(`Jadwal ${s.date} jam ${s.time} sedang dibuka kembali dari transaksi sebelumnya. Coba 5 detik lagi.`),
+              new Error(`Jadwal ${s.date} jam ${s.time} sedang dibuka kembali dari transaksi sebelumnya. Coba lagi 30 detik lagi.`),
               { statusCode: 409 }
             );
           }
