@@ -3295,7 +3295,7 @@ function normalizeManualRow(c) {
 
   const paidAmt = Number(c.pay_amount || c.dp_amount || 0);
   const remAmt = Number(c.remaining_amount || 0);
-  const rateEst = getHourlyRate(dateStr, hour);
+  const rateEst = getHourlyRegulerRate(hour, dateStr);
   let nominalText = "";
   let sisaText = "";
   if (paidAmt > 0) {
