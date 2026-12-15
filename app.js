@@ -57,8 +57,6 @@ const state = {
   ppGalleryLoadedToken: null,
   ppGalleryNextPage: null,
   ppGalleryFiles: [],
-  ppGalleryVideos: [],
-  ppActiveMediaTab: "photos",
   lutEditor: {
     sourceImg: null,
     fileName: "singaraja-soccerfield.jpg",
@@ -191,22 +189,10 @@ const el = {
   btnExitPrivatePhoto: document.getElementById("btnExitPrivatePhoto"),
   ppGallerySection: document.getElementById("ppGallerySection"),
   ppGallerySub: document.getElementById("ppGallerySub"),
-  ppMediaTabs: document.getElementById("ppMediaTabs"),
-  tabPpPhotos: document.getElementById("tabPpPhotos"),
-  tabPpVideos: document.getElementById("tabPpVideos"),
-  ppPhotosCount: document.getElementById("ppPhotosCount"),
-  ppVideosCount: document.getElementById("ppVideosCount"),
   ppGalleryStatus: document.getElementById("ppGalleryStatus"),
   ppGalleryGrid: document.getElementById("ppGalleryGrid"),
-  ppVideoGrid: document.getElementById("ppVideoGrid"),
   btnPpLoadMore: document.getElementById("btnPpLoadMore"),
   ppLocalPhotoInput: document.getElementById("ppLocalPhotoInput"),
-  slomoPlayerModal: document.getElementById("slomoPlayerModal"),
-  slomoPlayerTitle: document.getElementById("slomoPlayerTitle"),
-  btnCloseSlomoPlayer: document.getElementById("btnCloseSlomoPlayer"),
-  slomoVideoEl: document.getElementById("slomoVideoEl"),
-  slomoSpeedGroup: document.getElementById("slomoSpeedGroup"),
-  btnDownloadSlomo: document.getElementById("btnDownloadSlomo"),
   lutEditorModal: document.getElementById("lutEditorModal"),
   lutEditorTitle: document.getElementById("lutEditorTitle"),
   btnCloseLutEditor: document.getElementById("btnCloseLutEditor"),
@@ -3498,13 +3484,9 @@ function openPrivatePhotoPage(token) {
   state.ppGalleryLoadedToken = null;
   state.ppGalleryNextPage = null;
   state.ppGalleryFiles = [];
-  state.ppGalleryVideos = [];
-  state.ppActiveMediaTab = "photos";
   const card = el.privatePhotoView.querySelector(".private-photo-card");
   if (card) card.classList.remove("has-gallery");
-  if (el.ppMediaTabs) el.ppMediaTabs.classList.add("hidden");
-  if (el.ppGalleryGrid) { el.ppGalleryGrid.innerHTML = ""; el.ppGalleryGrid.classList.remove("hidden"); }
-  if (el.ppVideoGrid) { el.ppVideoGrid.innerHTML = ""; el.ppVideoGrid.classList.add("hidden"); }
+  if (el.ppGalleryGrid) el.ppGalleryGrid.innerHTML = "";
   if (el.ppGalleryStatus) el.ppGalleryStatus.classList.add("hidden");
   if (el.btnPpLoadMore) el.btnPpLoadMore.classList.add("hidden");
 
@@ -3526,7 +3508,6 @@ function openPrivatePhotoPage(token) {
 function closePrivatePhotoPage() {
   stopPrivatePhotoPolling();
   closeLutEditor();
-  closeSlomoPlayer();
   state.privatePhotoToken = null;
   state.ppGalleryLoadedToken = null;
   if (el.privatePhotoView) el.privatePhotoView.classList.add("hidden");
@@ -3649,35 +3630,22 @@ async function loadPrivatePhotoGallery(token, append = false) {
 
     const newFiles = data.files || [];
     state.ppGalleryFiles = append ? state.ppGalleryFiles.concat(newFiles) : newFiles;
-    if (!append && Array.isArray(data.videos)) {
-      state.ppGalleryVideos = data.videos;
-    }
     state.ppGalleryNextPage = data.nextPageToken || null;
 
-    if (el.ppPhotosCount) el.ppPhotosCount.textContent = String(state.ppGalleryFiles.length) + (state.ppGalleryNextPage ? "+" : "");
-    if (el.ppVideosCount) el.ppVideosCount.textContent = String(state.ppGalleryVideos.length);
-    if (el.ppMediaTabs) el.ppMediaTabs.classList.toggle("hidden", state.ppGalleryVideos.length === 0);
-
     const card = el.privatePhotoView?.querySelector(".private-photo-card");
-    if (state.ppGalleryFiles.length > 0 || state.ppGalleryVideos.length > 0) {
+    if (state.ppGalleryFiles.length > 0) {
       el.ppGalleryStatus.classList.add("hidden");
       if (card) card.classList.add("has-gallery");
       renderPrivatePhotoGallery();
-      renderPrivateVideoGallery();
-      if (state.ppGalleryFiles.length === 0 && state.ppGalleryVideos.length > 0) {
-        switchPpMediaTab("videos");
-      } else {
-        switchPpMediaTab(state.ppActiveMediaTab || "photos");
-      }
     } else {
-      el.ppGalleryStatus.textContent = "Belum ada file foto/video di dalam folder ini. Klik 'Buka Folder Google Drive' di atas untuk melihat isi folder.";
+      el.ppGalleryStatus.textContent = "Belum ada file foto (JPG/PNG) di dalam folder ini. Klik 'Buka Folder Google Drive' di atas untuk melihat seluruh isi folder (termasuk video slomo).";
       el.ppGalleryStatus.classList.remove("hidden");
     }
 
     if (el.btnPpLoadMore) {
       el.btnPpLoadMore.disabled = false;
       el.btnPpLoadMore.textContent = "Muat Foto Lainnya ↓";
-      el.btnPpLoadMore.classList.toggle("hidden", !state.ppGalleryNextPage || state.ppActiveMediaTab !== "photos");
+      el.btnPpLoadMore.classList.toggle("hidden", !state.ppGalleryNextPage);
     }
   } catch {
     el.ppGalleryStatus.textContent = "Koneksi lambat saat memuat pratinjau. Gunakan tombol Google Drive di atas atau '📁 Foto HP'.";
@@ -3693,78 +3661,6 @@ function renderPrivatePhotoGallery() {
       <span class="pp-photo-tile-badge">🎨 LUT</span>
     </button>
   `).join("");
-}
-
-function formatFileSizeMb(bytes) {
-  const n = Number(bytes || 0);
-  if (!n) return "MP4";
-  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function renderPrivateVideoGallery() {
-  if (!el.ppVideoGrid) return;
-  if (!state.ppGalleryVideos.length) {
-    el.ppVideoGrid.innerHTML = `<div class="pp-gallery-status" style="grid-column:1/-1;">Belum ada video slomo pada sesi ini.</div>`;
-    return;
-  }
-  el.ppVideoGrid.innerHTML = state.ppGalleryVideos.map((v) => `
-    <button type="button" class="pp-video-tile"
-      data-video-id="${escapeHtml(v.id)}"
-      data-video-sig="${escapeHtml(v.sig || "")}"
-      data-video-name="${escapeHtml(v.name)}"
-      data-video-dl="${escapeHtml(v.download_url || "")}"
-      title="Putar Video Slomo: ${escapeHtml(v.name)}">
-      <img src="${escapeHtml(v.thumb)}" alt="${escapeHtml(v.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.opacity='0'" />
-      <span class="pp-video-play" aria-hidden="true">▶</span>
-      <span class="pp-video-meta">
-        <span>🎬 ${escapeHtml(v.name)}</span>
-        <span>${formatFileSizeMb(v.size)}</span>
-      </span>
-    </button>
-  `).join("");
-}
-
-function switchPpMediaTab(tabName) {
-  state.ppActiveMediaTab = tabName === "videos" ? "videos" : "photos";
-  if (el.tabPpPhotos) el.tabPpPhotos.classList.toggle("is-active", state.ppActiveMediaTab === "photos");
-  if (el.tabPpVideos) el.tabPpVideos.classList.toggle("is-active", state.ppActiveMediaTab === "videos");
-  if (el.ppGalleryGrid) el.ppGalleryGrid.classList.toggle("hidden", state.ppActiveMediaTab !== "photos");
-  if (el.ppVideoGrid) el.ppVideoGrid.classList.toggle("hidden", state.ppActiveMediaTab !== "videos");
-  if (el.btnPpLoadMore) {
-    el.btnPpLoadMore.classList.toggle("hidden", state.ppActiveMediaTab !== "photos" || !state.ppGalleryNextPage);
-  }
-}
-
-function openSlomoPlayer(videoId, videoSig, videoName, downloadUrl) {
-  const token = state.privatePhotoToken;
-  if (!token || !videoId || !el.slomoPlayerModal || !el.slomoVideoEl) return;
-  el.slomoPlayerTitle.textContent = videoName || "Preview Video Slomo";
-  el.btnDownloadSlomo.href = downloadUrl || `https://drive.google.com/uc?export=download&id=${encodeURIComponent(videoId)}`;
-
-  const streamUrl =
-    `${getVercelApiBase()}/api/photo-sessions?token=${encodeURIComponent(token)}` +
-    `&action=proxy_video&fileId=${encodeURIComponent(videoId)}&sig=${encodeURIComponent(videoSig || "")}`;
-
-  el.slomoVideoEl.pause();
-  el.slomoVideoEl.src = streamUrl;
-  el.slomoVideoEl.playbackRate = 1;
-  if (el.slomoSpeedGroup) {
-    el.slomoSpeedGroup.querySelectorAll("[data-vspeed]").forEach((b) => {
-      b.classList.toggle("is-active", b.dataset.vspeed === "1");
-    });
-  }
-  el.slomoPlayerModal.classList.remove("hidden");
-  el.slomoVideoEl.load();
-  el.slomoVideoEl.play().catch(() => {});
-}
-
-function closeSlomoPlayer() {
-  if (el.slomoVideoEl) {
-    el.slomoVideoEl.pause();
-    el.slomoVideoEl.removeAttribute("src");
-    el.slomoVideoEl.load();
-  }
-  if (el.slomoPlayerModal) el.slomoPlayerModal.classList.add("hidden");
 }
 
 // ============================================================================
@@ -4636,36 +4532,6 @@ function bindUIEvents() {
       const tile = ev.target.closest("[data-drive-file-id]");
       if (!tile) return;
       openLutEditorFromDrive(tile.dataset.driveFileId, tile.dataset.driveFileSig, tile.dataset.driveFileName);
-    });
-  }
-  if (el.ppMediaTabs) {
-    el.ppMediaTabs.addEventListener("click", (ev) => {
-      const btn = ev.target.closest("[data-pp-tab]");
-      if (!btn) return;
-      switchPpMediaTab(btn.dataset.ppTab);
-    });
-  }
-  if (el.ppVideoGrid) {
-    el.ppVideoGrid.addEventListener("click", (ev) => {
-      const tile = ev.target.closest("[data-video-id]");
-      if (!tile) return;
-      openSlomoPlayer(tile.dataset.videoId, tile.dataset.videoSig, tile.dataset.videoName, tile.dataset.videoDl);
-    });
-  }
-  if (el.btnCloseSlomoPlayer) el.btnCloseSlomoPlayer.addEventListener("click", closeSlomoPlayer);
-  if (el.slomoPlayerModal) {
-    el.slomoPlayerModal.addEventListener("click", (ev) => {
-      if (ev.target === el.slomoPlayerModal) closeSlomoPlayer();
-    });
-  }
-  if (el.slomoSpeedGroup) {
-    el.slomoSpeedGroup.addEventListener("click", (ev) => {
-      const btn = ev.target.closest("[data-vspeed]");
-      if (!btn || !el.slomoVideoEl) return;
-      el.slomoVideoEl.playbackRate = Number(btn.dataset.vspeed || 1);
-      el.slomoSpeedGroup.querySelectorAll("[data-vspeed]").forEach((b) => {
-        b.classList.toggle("is-active", b === btn);
-      });
     });
   }
   if (el.btnPpLoadMore) {

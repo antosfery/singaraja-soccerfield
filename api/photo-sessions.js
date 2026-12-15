@@ -69,73 +69,6 @@ function sanitizePublicSession(token, data) {
   };
 }
 
-async function listVideosInDriveSession(token, folderId, apiKey) {
-  try {
-    // Cek subfolder (misal 'slomo', 'slowmo', 'video') DAN video langsung di folder sesi secara paralel
-    const subParams = new URLSearchParams({
-      q: `'${folderId}' in parents and trashed = false and mimeType = 'application/vnd.google-apps.folder'`,
-      fields: "files(id,name)",
-      pageSize: "10",
-      supportsAllDrives: "true",
-      includeItemsFromAllDrives: "true",
-      key: apiKey
-    });
-    const rootVidParams = new URLSearchParams({
-      q: `'${folderId}' in parents and trashed = false and mimeType contains 'video/'`,
-      fields: "files(id,name,mimeType,size)",
-      orderBy: "name",
-      pageSize: "40",
-      supportsAllDrives: "true",
-      includeItemsFromAllDrives: "true",
-      key: apiKey
-    });
-    const [subResp, rootVidResp] = await Promise.all([
-      fetch(`https://www.googleapis.com/drive/v3/files?${subParams.toString()}`),
-      fetch(`https://www.googleapis.com/drive/v3/files?${rootVidParams.toString()}`)
-    ]);
-    const subJson = subResp.ok ? await subResp.json().catch(() => ({})) : {};
-    const rootVidJson = rootVidResp.ok ? await rootVidResp.json().catch(() => ({})) : {};
-
-    const allRaw = [...(rootVidJson.files || [])];
-    const subFolders = (subJson.files || []).filter((f) => /slomo|slow|video|reel|clip/i.test(f.name || ""));
-    for (const sf of subFolders.slice(0, 3)) {
-      const p = new URLSearchParams({
-        q: `'${sf.id}' in parents and trashed = false and mimeType contains 'video/'`,
-        fields: "files(id,name,mimeType,size)",
-        orderBy: "name",
-        pageSize: "40",
-        supportsAllDrives: "true",
-        includeItemsFromAllDrives: "true",
-        key: apiKey
-      });
-      const r = await fetch(`https://www.googleapis.com/drive/v3/files?${p.toString()}`);
-      if (r.ok) {
-        const j = await r.json().catch(() => ({}));
-        for (const v of (j.files || [])) allRaw.push(v);
-      }
-    }
-
-    const seen = new Set();
-    const videos = [];
-    for (const v of allRaw) {
-      if (!v.id || seen.has(v.id)) continue;
-      seen.add(v.id);
-      videos.push({
-        id: v.id,
-        name: v.name || "slomo.mp4",
-        mimeType: v.mimeType || "video/mp4",
-        size: Number(v.size || 0),
-        sig: signPhotoFile(token, v.id),
-        thumb: `https://lh3.googleusercontent.com/d/${encodeURIComponent(v.id)}=w520`,
-        download_url: `https://drive.google.com/uc?export=download&id=${encodeURIComponent(v.id)}`
-      });
-    }
-    return videos;
-  } catch {
-    return [];
-  }
-}
-
 async function handleDriveListFiles(token, sessionData, pageToken, res) {
   const apiKey = String(process.env.GOOGLE_DRIVE_API_KEY || "").trim();
   if (!apiKey) {
@@ -162,10 +95,7 @@ async function handleDriveListFiles(token, sessionData, pageToken, res) {
   });
   if (pageToken) params.set("pageToken", pageToken);
 
-  const [gResp, videos] = await Promise.all([
-    fetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`),
-    pageToken ? Promise.resolve(null) : listVideosInDriveSession(token, folderId, apiKey)
-  ]);
+  const gResp = await fetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`);
   const gJson = await gResp.json().catch(() => ({}));
   if (!gResp.ok) {
     const msg = gJson?.error?.message || `Google Drive API error (${gResp.status})`;
@@ -183,68 +113,8 @@ async function handleDriveListFiles(token, sessionData, pageToken, res) {
   return res.status(200).json({
     ok: true,
     files,
-    videos: videos !== null ? videos : undefined,
     nextPageToken: gJson.nextPageToken || null
   });
-}
-
-async function handleDriveProxyVideo(req, token, sessionData, fileId, sig, res) {
-  const apiKey = String(process.env.GOOGLE_DRIVE_API_KEY || "").trim();
-  if (!apiKey) {
-    return res.status(503).json({ ok: false, error: "GOOGLE_DRIVE_API_KEY belum dikonfigurasi." });
-  }
-  if (!/^[a-zA-Z0-9_-]{10,90}$/.test(fileId)) {
-    return res.status(400).json({ ok: false, error: "ID video tidak valid." });
-  }
-  if (!verifyPhotoFileSig(token, fileId, sig)) {
-    return res.status(403).json({ ok: false, error: "Akses video tidak valid untuk sesi privat ini." });
-  }
-
-  // Streaming chunked 2 MB per request: bebas limit Google Drive preview player & aman di bawah batas 4.5 MB Vercel!
-  const MAX_CHUNK = 2 * 1024 * 1024;
-  const rawRange = String(req.headers?.range || "");
-  let start = 0;
-  let end = MAX_CHUNK - 1;
-  const m = rawRange.match(/bytes=(\d+)-(\d*)/i);
-  if (m) {
-    start = Math.max(0, parseInt(m[1], 10) || 0);
-    if (m[2]) {
-      const reqEnd = parseInt(m[2], 10);
-      end = Math.min(reqEnd, start + MAX_CHUNK - 1);
-    } else {
-      end = start + MAX_CHUNK - 1;
-    }
-  }
-
-  const driveMediaUrl =
-    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}` +
-    `?alt=media&acknowledgeAbuse=true&supportsAllDrives=true&key=${encodeURIComponent(apiKey)}`;
-
-  const vResp = await fetch(driveMediaUrl, {
-    headers: { Range: `bytes=${start}-${end}` },
-    redirect: "follow"
-  });
-
-  if (!vResp.ok && vResp.status !== 206) {
-    return res.status(vResp.status === 416 ? 416 : 502).json({
-      ok: false,
-      error: `Gagal memuat stream video (${vResp.status}).`
-    });
-  }
-
-  const buf = Buffer.from(await vResp.arrayBuffer());
-  const ct = vResp.headers.get("content-type") || "video/mp4";
-  const contentRange = vResp.headers.get("content-range");
-
-  res.setHeader("Content-Type", ct.startsWith("video/") ? ct : "video/mp4");
-  res.setHeader("Accept-Ranges", "bytes");
-  res.setHeader("Content-Length", String(buf.length));
-  res.setHeader("Cache-Control", "public, max-age=3600");
-  if (contentRange) {
-    res.setHeader("Content-Range", contentRange);
-    return res.status(206).send(buf);
-  }
-  return res.status(vResp.status === 206 ? 206 : 200).send(buf);
 }
 
 async function handleDriveProxyImage(token, sessionData, fileId, sig, res) {
@@ -312,7 +182,7 @@ module.exports = async function handler(req, res) {
       const pubSession = sanitizePublicSession(publicToken, rawData);
       const action = String(req.query?.action || "").trim().toLowerCase();
 
-      if (action === "list_files" || action === "proxy_image" || action === "proxy_video") {
+      if (action === "list_files" || action === "proxy_image") {
         if (pubSession.status !== "ready" || !pubSession.drive_url) {
           return res.status(403).json({ ok: false, error: "Foto masih dalam proses upload (belum 100%)." });
         }
@@ -322,9 +192,6 @@ module.exports = async function handler(req, res) {
         }
         const fileId = String(req.query?.fileId || "").trim();
         const sig = String(req.query?.sig || "").trim();
-        if (action === "proxy_video") {
-          return await handleDriveProxyVideo(req, publicToken, rawData, fileId, sig, res);
-        }
         return await handleDriveProxyImage(publicToken, rawData, fileId, sig, res);
       }
 
