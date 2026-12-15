@@ -2362,6 +2362,23 @@ body.has-booking-bar .fab-wa { bottom: 92px; }
   color: #ffffff;
 }
 .pay-method-badge.badge-alt { background: #059669; }
+.pay-method-badge.badge-soon { background: #d97706; color: #ffffff; }
+.pay-method-card.is-soon {
+  border-style: dashed;
+  background: #fffbeb;
+  border-color: #fcd34d;
+  opacity: 0.92;
+}
+.alert-info {
+  background: #fffbeb;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  font-weight: 600;
+}
 .pay-method-sub {
   font-size: 0.72rem;
   color: #475569;

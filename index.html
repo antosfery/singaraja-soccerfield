@@ -152,7 +152,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261215k" />
+  <link rel="stylesheet" href="./styles.css?v=20261215m" />
 </head>
 <body class="header-over-hero">
   <!-- ========================================================================
@@ -983,7 +983,7 @@
             ⚡ Konfirmasi &amp; Kunci Jadwal (Tanpa DP)
           </button>
           <button id="btnConfirmOnlineDp" class="btn btn-pay-dp btn-block hidden" type="button">
-            💳 Bayar DP 50% Online (VA / QRIS)
+            💳 Bayar DP 50% Online (Virtual Account)
           </button>
           <button id="btnConfirmWaBook" class="btn btn-wa btn-block" type="button">
             💬 Konfirmasi &amp; Booking via WhatsApp
@@ -1049,17 +1049,18 @@
                 <strong>🏦 Virtual Account</strong>
                 <span class="pay-method-badge">Utama</span>
               </div>
-              <span class="pay-method-sub">BCA, Mandiri, BRI, BNI, Permata • Admin flat Rp 5.000</span>
+              <span class="pay-method-sub">BRI, BNI, Permata, BSI, &amp; Bank Lain • Admin flat Rp 5.000</span>
             </label>
-            <label class="pay-method-card" data-pay-method="qris">
+            <label class="pay-method-card is-soon" data-pay-method="qris">
               <input type="radio" name="payMethod" value="qris" />
               <div class="pay-method-head">
                 <strong>📱 QRIS</strong>
-                <span class="pay-method-badge badge-alt">Instan</span>
+                <span class="pay-method-badge badge-soon">Proses</span>
               </div>
-              <span class="pay-method-sub">GoPay, DANA, OVO, m-Banking • Admin 0,8%</span>
+              <span class="pay-method-sub">Sedang proses aktivasi • Sementara gunakan Virtual Account</span>
             </label>
           </div>
+          <div id="payMethodNotice" class="alert alert-info hidden" style="margin-top:8px;"></div>
         </div>
 
         <div class="pay-summary-box" id="paySummaryBox"></div>
@@ -1869,6 +1870,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261215l"></script>
+  <script type="module" src="./app.js?v=20261215m"></script>
 </body>
 </html>

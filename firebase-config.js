@@ -29,8 +29,10 @@ export const APP_CONFIG = {
   communityWaUrl: "https://chat.whatsapp.com/CiBOcKkIlF7IeExHaTKpie?s=sw&p=a&iam=2",
   mapsDirectionsUrl: "https://www.google.com/maps/search/?api=1&query=Singaraja+Soccerfield+Buleleng+Bali",
   addressText: "Singaraja, Kabupaten Buleleng, Bali",
-  // Set true hanya setelah Midtrans + Vercel sudah siap total agar tombol "Booking (DP 50%)" tampil di publik.
-  enableOnlinePayment: false,
+  // Pembayaran DP 50% Online via DOKU Checkout API v1 (Live Production).
+  enableOnlinePayment: true,
+  // Set true setelah status QRIS di Dashboard DOKU berubah dari "Updating" menjadi "ACTIVE".
+  enableDokuQris: false,
   // Isi URL deployment Vercel Anda setelah deploy (misal "https://singaraja-soccerfield.vercel.app").
   // Kosongkan "" untuk menjalankan Mode Simulasi Sandbox langsung di browser (localhost).
   paymentApiBaseUrl: "",

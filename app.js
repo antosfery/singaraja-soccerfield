@@ -1,4 +1,4 @@
-import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261214o";
+import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261215m";
 
 const HARI_ID = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 const HARI_SHORT = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
@@ -382,6 +382,7 @@ const el = {
   btnClosePaymentModal: document.getElementById("btnClosePaymentModal"),
   paymentStepForm: document.getElementById("paymentStepForm"),
   payMethodGrid: document.getElementById("payMethodGrid"),
+  payMethodNotice: document.getElementById("payMethodNotice"),
   paySummaryBox: document.getElementById("paySummaryBox"),
   payNama: document.getElementById("payNama"),
   payHp: document.getElementById("payHp"),
@@ -1597,6 +1598,7 @@ function showPaymentStep(stepName) {
 }
 
 function getSelectedPaymentMethod() {
+  if (!APP_CONFIG.enableDokuQris) return "va";
   const checked = el.payMethodGrid?.querySelector('input[name="payMethod"]:checked');
   return checked?.value === "qris" ? "qris" : "va";
 }
@@ -1681,6 +1683,17 @@ function openPaymentModal() {
   }
 
   renderPaySummaryBox();
+  if (el.payMethodNotice) {
+    el.payMethodNotice.classList.add("hidden");
+    el.payMethodNotice.textContent = "";
+  }
+  if (!APP_CONFIG.enableDokuQris && el.payMethodGrid) {
+    const vaRadio = el.payMethodGrid.querySelector('input[name="payMethod"][value="va"]');
+    if (vaRadio) vaRadio.checked = true;
+    el.payMethodGrid.querySelectorAll(".pay-method-card").forEach((card) => {
+      card.classList.toggle("is-active", card.dataset.payMethod === "va");
+    });
+  }
   el.payFormError.classList.add("hidden");
   clearPaymentTimers();
   showPaymentStep("form");
@@ -5042,6 +5055,26 @@ function bindUIEvents() {
   }
   if (el.payMethodGrid) {
     el.payMethodGrid.addEventListener("change", () => {
+      const rawChecked = el.payMethodGrid.querySelector('input[name="payMethod"]:checked')?.value || "va";
+      if (rawChecked === "qris" && !APP_CONFIG.enableDokuQris) {
+        const vaRadio = el.payMethodGrid.querySelector('input[name="payMethod"][value="va"]');
+        if (vaRadio) vaRadio.checked = true;
+        el.payMethodGrid.querySelectorAll(".pay-method-card").forEach((card) => {
+          card.classList.toggle("is-active", card.dataset.payMethod === "va");
+        });
+        const msg = "⏳ Pembayaran QRIS sedang dalam proses aktivasi. Untuk sementara silakan gunakan Virtual Account (BRI, BNI, Permata, BSI, & Bank Lain).";
+        if (el.payMethodNotice) {
+          el.payMethodNotice.textContent = msg;
+          el.payMethodNotice.classList.remove("hidden");
+        }
+        showToast("QRIS sedang dalam proses aktivasi — sementara gunakan Virtual Account.");
+        renderPaySummaryBox();
+        return;
+      }
+      if (el.payMethodNotice) {
+        el.payMethodNotice.classList.add("hidden");
+        el.payMethodNotice.textContent = "";
+      }
       const chosen = getSelectedPaymentMethod();
       el.payMethodGrid.querySelectorAll(".pay-method-card").forEach((card) => {
         card.classList.toggle("is-active", card.dataset.payMethod === chosen);
