@@ -1,4 +1,4 @@
-import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261215m";
+import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261216a";
 
 const HARI_ID = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 const HARI_SHORT = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
@@ -21,6 +21,7 @@ const state = {
   auth: null,
   fbModules: null,
   adminUser: null,
+  kasirUser: null,
   memberUser: null, // { uid, username, phone }
   activeView: "home", // "home" | "schedule" (jadwal baru muncul setelah klik "Cek Jadwal" atau Admin login)
   isLoading: true,
@@ -308,6 +309,10 @@ const el = {
   dockBookingCount: document.getElementById("dockBookingCount"),
   heroSection: document.getElementById("heroSection"),
   adminQuickMenu: document.getElementById("adminQuickMenu"),
+  adminCmdEyebrow: document.getElementById("adminCmdEyebrow"),
+  adminCmdTitle: document.getElementById("adminCmdTitle"),
+  adminLogoutLabel: document.getElementById("adminLogoutLabel"),
+  adminCmdGrid: document.getElementById("adminCmdGrid"),
   adminStatsSection: document.getElementById("adminStatsSection"),
   adminSidebar: document.getElementById("adminSidebar"),
   adminFilterBar: document.getElementById("adminFilterBar"),
@@ -735,16 +740,25 @@ async function initFirebaseMode() {
     authMod.onAuthStateChanged(state.auth, (user) => {
       if (user && isAdminEmail(user.email)) {
         state.adminUser = { email: user.email || "Admin" };
+        state.kasirUser = null;
+        state.memberUser = null;
+        ensureScheduleListeners();
+        attachAdminSyncStatusListener();
+      } else if (user && isKasirEmail(user.email)) {
+        state.adminUser = null;
+        state.kasirUser = { email: user.email || "Kasir" };
         state.memberUser = null;
         ensureScheduleListeners();
         attachAdminSyncStatusListener();
       } else if (user && isMemberEmail(user.email)) {
         state.adminUser = null;
+        state.kasirUser = null;
         state.memberUser = parseMemberFromFirebaseUser(user);
         syncMemberProfileFromServer();
         ensureScheduleListeners();
       } else {
         state.adminUser = null;
+        state.kasirUser = null;
         state.memberUser = null;
       }
       state.customerSelectedHours.clear();
@@ -967,7 +981,7 @@ function savePreviewOverride(slotId, payloadOrNull) {
 function renderAll() {
   renderHeaderAndVisibility();
   renderQuickDateStrip();
-  if (state.adminUser) {
+  if (isStaffLoggedIn()) {
     renderAdminStats();
     renderAdminCalendar();
   }
@@ -977,8 +991,8 @@ function renderAll() {
 }
 
 function updateHeaderTransparency() {
-  const isAdmin = Boolean(state.adminUser);
-  const onHome = !isAdmin && state.activeView === "home";
+  const isStaff = isStaffLoggedIn();
+  const onHome = !isStaff && state.activeView === "home";
   const heroH = el.heroSection ? Math.max(240, el.heroSection.offsetHeight - 96) : 420;
   const overHero = onHome && window.scrollY < heroH;
   document.body.classList.toggle("header-over-hero", overHero);
@@ -986,51 +1000,76 @@ function updateHeaderTransparency() {
 
 function renderHeaderAndVisibility() {
   const isAdmin = Boolean(state.adminUser);
-  const isMember = Boolean(state.memberUser) && !isAdmin;
+  const isKasir = Boolean(state.kasirUser) && !isAdmin;
+  const isStaff = isAdmin || isKasir;
+  const isMember = Boolean(state.memberUser) && !isStaff;
   if (!isMember && state.activeView === "bookings") {
     state.activeView = "home";
   }
-  const showSchedule = isAdmin || state.activeView === "schedule";
-  const showBookings = !isAdmin && isMember && state.activeView === "bookings";
+  const showSchedule = isStaff || state.activeView === "schedule";
+  const showBookings = !isStaff && isMember && state.activeView === "bookings";
   const showHome = !showSchedule && !showBookings;
 
-  document.body.classList.toggle("is-admin", isAdmin);
+  document.body.classList.toggle("is-admin", isStaff);
+  document.body.classList.toggle("is-kasir", isKasir);
   document.body.classList.toggle("is-member", isMember);
   if (el.homeView) el.homeView.classList.toggle("hidden", !showHome);
   if (el.scheduleView) el.scheduleView.classList.toggle("hidden", !showSchedule);
   if (el.memberBookingsView) el.memberBookingsView.classList.toggle("hidden", !showBookings);
-  if (el.scheduleBackBar) el.scheduleBackBar.classList.toggle("hidden", isAdmin);
+  if (el.scheduleBackBar) el.scheduleBackBar.classList.toggle("hidden", isStaff);
 
   if (el.navMemberBookings) el.navMemberBookings.classList.toggle("hidden", !isMember);
   if (el.btnDockBookings) el.btnDockBookings.classList.toggle("hidden", !isMember);
   if (el.mobileDockPill) el.mobileDockPill.classList.toggle("has-4-items", isMember);
 
-  if (el.adminQuickMenu) el.adminQuickMenu.classList.toggle("hidden", !isAdmin);
-  el.adminStatsSection.classList.toggle("hidden", !isAdmin);
-  el.adminSidebar.classList.toggle("hidden", !isAdmin);
-  el.adminFilterBar.classList.toggle("hidden", !isAdmin);
+  if (el.adminQuickMenu) el.adminQuickMenu.classList.toggle("hidden", !isStaff);
+  if (el.adminCmdEyebrow) {
+    el.adminCmdEyebrow.innerHTML = isKasir
+      ? `<i class="admin-live-dot"></i> KASIR PANEL (MODE LIHAT)`
+      : `<i class="admin-live-dot"></i> ADMIN COMMAND CENTER`;
+  }
+  if (el.adminCmdTitle) {
+    el.adminCmdTitle.textContent = isKasir
+      ? "Cek Jadwal Upcoming & Riwayat Booking"
+      : "Kelola Lapangan & Pelanggan";
+  }
+  if (el.adminLogoutLabel) {
+    el.adminLogoutLabel.textContent = isKasir ? "Keluar Kasir" : "Keluar Admin";
+  }
+  if (el.adminCmdGrid) el.adminCmdGrid.classList.toggle("is-kasir", isKasir);
+  if (el.btnAdminMembers) el.btnAdminMembers.classList.toggle("hidden", !isAdmin);
+  if (el.btnAdminVouchers) el.btnAdminVouchers.classList.toggle("hidden", !isAdmin);
+  if (el.btnAdminClubs) el.btnAdminClubs.classList.toggle("hidden", !isAdmin);
+  if (el.btnAdminLoyalty) el.btnAdminLoyalty.classList.toggle("hidden", !isAdmin);
+  if (el.btnAdminPhotos) el.btnAdminPhotos.classList.toggle("hidden", !isAdmin);
+
+  el.adminStatsSection.classList.toggle("hidden", !isStaff);
+  el.adminSidebar.classList.toggle("hidden", !isStaff);
+  el.adminFilterBar.classList.toggle("hidden", !isStaff);
   el.btnExportCsv.classList.toggle("hidden", !isAdmin);
-  el.modeBadge.classList.toggle("hidden", !isAdmin);
+  el.modeBadge.classList.toggle("hidden", !isStaff);
   el.previewBanner.classList.toggle("hidden", !(isAdmin && !state.useFirebase));
-  if (el.publicTopNav) el.publicTopNav.classList.toggle("hidden", isAdmin);
+  if (el.publicTopNav) el.publicTopNav.classList.toggle("hidden", isStaff);
 
-  el.mainLayout.classList.toggle("admin-layout", isAdmin);
-  el.mainLayout.classList.toggle("public-layout", !isAdmin);
+  el.mainLayout.classList.toggle("admin-layout", isStaff);
+  el.mainLayout.classList.toggle("public-layout", !isStaff);
 
-  // Satu tombol terpadu: Login (publik) | Nama/@username (Member) | Keluar Admin (Admin)
+  // Satu tombol terpadu: Login (publik) | Nama/@username (Member) | Keluar Admin / Kasir
   const memberShortLabel = isMember
     ? (state.memberUser.display_name || `@${state.memberUser.username}`)
     : "";
   const isSpecial = isMember && state.memberUser.member_type === "special";
   el.btnAdminAuth.textContent = isAdmin
     ? "🔓 Keluar Admin"
-    : isMember
-      ? `${isSpecial ? "⭐" : "👤"} ${memberShortLabel}`
-      : "Login";
-  el.btnAdminAuth.classList.toggle("is-logged-in", isAdmin || isMember);
-  el.btnAdminAuth.classList.toggle("active", isAdmin);
+    : isKasir
+      ? "🔓 Keluar Kasir"
+      : isMember
+        ? `${isSpecial ? "⭐" : "👤"} ${memberShortLabel}`
+        : "Login";
+  el.btnAdminAuth.classList.toggle("is-logged-in", isStaff || isMember);
+  el.btnAdminAuth.classList.toggle("active", isStaff);
   if (el.dockAdminLabel) {
-    el.dockAdminLabel.textContent = isAdmin
+    el.dockAdminLabel.textContent = isStaff
       ? "Keluar"
       : isMember
         ? memberShortLabel.slice(0, 9)
@@ -1049,9 +1088,11 @@ function renderHeaderAndVisibility() {
 
   el.headerSub.textContent = isAdmin
     ? `Mode Admin (${state.adminUser.email})`
-    : isMember
-      ? `Member: @${state.memberUser.username}`
-      : `${APP_CONFIG.sportName} • Singaraja, Bali`;
+    : isKasir
+      ? `Mode Kasir (${state.kasirUser.email})`
+      : isMember
+        ? `Member: @${state.memberUser.username}`
+        : `${APP_CONFIG.sportName} • Singaraja, Bali`;
 
   updateHeaderTransparency();
 
@@ -1082,7 +1123,7 @@ function renderQuickDateStrip() {
     const d = new Date(baseDate);
     d.setDate(baseDate.getDate() + i);
     const dateStr = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-    const cCount = !state.adminUser ? (cartByDate[dateStr] || 0) : 0;
+    const cCount = !isStaffLoggedIn() ? (cartByDate[dateStr] || 0) : 0;
 
     const btn = document.createElement("button");
     btn.type = "button";
@@ -1198,8 +1239,9 @@ function renderAdminCalendar() {
 
 function renderSlotsForSelectedDay() {
   const isAdmin = Boolean(state.adminUser);
+  const isStaff = isStaffLoggedIn();
   el.selectedDayTitle.textContent = formatDateLong(state.selectedDate);
-  el.slotsList.className = isAdmin ? "slots-grid-admin" : "slots-grid-public";
+  el.slotsList.className = isStaff ? "slots-grid-admin" : "slots-grid-public";
 
   if (state.isLoading) {
     el.selectedDaySummary.textContent = "Memuat jadwal terbaru...";
@@ -1224,7 +1266,7 @@ function renderSlotsForSelectedDay() {
     const hold = isSlotHeld(sid);
     const rangeLabel = formatHourRange(h);
 
-    if (!isAdmin) {
+    if (!isStaff) {
       // ================================================================
       // MODE PUBLIK / PELANGGAN: Hijau (Tersedia), Oranye (Menunggu Bayar), Merah (Closed/Booked/Member)
       // ================================================================
@@ -1319,7 +1361,7 @@ function renderSlotsForSelectedDay() {
         const waUrl = buildWaUrl(man.no_wa);
         const isPending = man.gosport_status === "pending_gosport";
         htmlParts.push(`
-          <div class="slot-admin admin-closed" data-action="admin-edit" data-hour="${h}">
+          <div class="slot-admin admin-closed"${isAdmin ? ` data-action="admin-edit" data-hour="${h}"` : ""}>
             <div class="slot-top">
               <span class="slot-time">${rangeLabel}</span>
               <span class="slot-tag ${isPending ? "tag-red-outline" : "tag-red"}">
@@ -1333,7 +1375,7 @@ function renderSlotsForSelectedDay() {
             </div>
             <div class="slot-actions">
               ${man.no_wa ? `<a class="wa-link" href="${waUrl}" target="_blank" rel="noopener" onclick="event.stopPropagation()">💬 Chat WA</a>` : `<span></span>`}
-              <span class="muted">✏️ Edit / Buka</span>
+              <span class="muted">${isAdmin ? "✏️ Edit / Buka" : "🔒 Mode Kasir"}</span>
             </div>
           </div>
         `);
@@ -1363,14 +1405,14 @@ function renderSlotsForSelectedDay() {
         availCount++;
         if (state.filter !== "all" && state.filter !== "empty") continue;
         htmlParts.push(`
-          <div class="slot-admin admin-available" data-action="admin-create" data-hour="${h}">
+          <div class="slot-admin admin-available"${isAdmin ? ` data-action="admin-create" data-hour="${h}"` : ""}>
             <div class="slot-top">
               <span class="slot-time">${rangeLabel}</span>
               <span class="slot-tag tag-green">Tersedia</span>
             </div>
-            <div class="slot-title">+ Klik untuk Tutup Jadwal</div>
+            <div class="slot-title">${isAdmin ? "+ Klik untuk Tutup Jadwal" : "Jam Kosong (Tersedia)"}</div>
             <div class="slot-meta">
-              <span>Otomatis cek anti-bentrok sebelum simpan</span>
+              <span>${isAdmin ? "Otomatis cek anti-bentrok sebelum simpan" : "Tarif " + formatRp(getHourlyRegulerRate(h, state.selectedDate)) + " • Mode Lihat Kasir"}</span>
             </div>
           </div>
         `);
@@ -1473,16 +1515,16 @@ function formatShortDateLabel(dateStr) {
 }
 
 function renderCustomerBookingBar() {
-  const isAdmin = Boolean(state.adminUser);
+  const isStaff = isStaffLoggedIn();
   pruneBookingCart(false);
-  const items = isAdmin ? [] : getSortedCartItems();
+  const items = isStaff ? [] : getSortedCartItems();
 
   if (el.btnHeaderCart && el.headerCartCount) {
-    el.btnHeaderCart.classList.toggle("hidden", isAdmin || items.length === 0);
+    el.btnHeaderCart.classList.toggle("hidden", isStaff || items.length === 0);
     el.headerCartCount.textContent = String(items.length);
   }
 
-  if (isAdmin || state.activeView !== "schedule" || items.length === 0) {
+  if (isStaff || state.activeView !== "schedule" || items.length === 0) {
     el.bookingBar.classList.add("hidden");
     document.body.classList.remove("has-booking-bar");
     return;
@@ -2480,6 +2522,17 @@ function isAdminEmail(email) {
   return admins.includes(e);
 }
 
+function isKasirEmail(email) {
+  const e = String(email || "").trim().toLowerCase();
+  if (!e) return false;
+  const kasirs = (APP_CONFIG.kasirEmails || ["kasir@singarajasoccerfield.my.id"]).map((k) => k.toLowerCase());
+  return kasirs.includes(e);
+}
+
+function isStaffLoggedIn() {
+  return Boolean(state.adminUser || state.kasirUser);
+}
+
 function isMemberEmail(email) {
   const e = String(email || "").trim().toLowerCase();
   return e.endsWith("@" + getMemberDomain());
@@ -2865,19 +2918,34 @@ async function handleMemberLogin(ev) {
   el.btnSubmitMemberLogin.textContent = "Memeriksa...";
 
   try {
-    const looksLikeEmail = rawId.includes("@");
+    const lowerRawId = rawId.toLowerCase();
+    const resolvedId = lowerRawId === "kasir"
+      ? ((APP_CONFIG.kasirEmails && APP_CONFIG.kasirEmails[0]) || "kasir@singarajasoccerfield.my.id")
+      : rawId;
+    const looksLikeEmail = resolvedId.includes("@");
 
-    // 1. Login pakai Email (Admin atau akun Firebase Email)
+    // 1. Login pakai Email (Admin, Kasir, atau akun Firebase Email)
     if (looksLikeEmail) {
       if (!state.useFirebase) {
-        if (isAdminEmail(rawId) && password === APP_CONFIG.demoAdminPin) {
-          state.adminUser = { email: rawId };
+        if (isAdminEmail(resolvedId) && password === APP_CONFIG.demoAdminPin) {
+          state.adminUser = { email: resolvedId };
+          state.kasirUser = null;
           state.memberUser = null;
           localStorage.setItem(DEMO_ADMIN_KEY, "1");
           el.memberLoginForm.reset();
           closeMemberModal();
           renderAll();
           showToast("Login Admin berhasil — diarahkan ke Menu Admin.");
+          return;
+        }
+        if (isKasirEmail(resolvedId) && password === APP_CONFIG.demoAdminPin) {
+          state.adminUser = null;
+          state.kasirUser = { email: resolvedId };
+          state.memberUser = null;
+          el.memberLoginForm.reset();
+          closeMemberModal();
+          renderAll();
+          showToast("Login Kasir berhasil — Anda bisa cek Upcoming & Riwayat Booking.");
           return;
         }
         throw new Error("Email atau password salah.");
@@ -2887,11 +2955,12 @@ async function handleMemberLogin(ev) {
         throw new Error("Koneksi sedang memuat, coba 2 detik lagi.");
       }
       const { signInWithEmailAndPassword } = state.fbModules.auth;
-      const cred = await signInWithEmailAndPassword(state.auth, rawId, password);
+      const cred = await signInWithEmailAndPassword(state.auth, resolvedId, password);
 
-      // Cek rules role: Admin -> Menu Admin, Member -> tetap di Dashboard
+      // Cek rules role: Admin -> Menu Admin, Kasir -> Panel Kasir, Member -> Dashboard
       if (isAdminEmail(cred.user.email)) {
         state.adminUser = { email: cred.user.email };
+        state.kasirUser = null;
         state.memberUser = null;
         state.customerSelectedHours.clear();
         el.memberLoginForm.reset();
@@ -2901,8 +2970,21 @@ async function handleMemberLogin(ev) {
         return;
       }
 
+      if (isKasirEmail(cred.user.email)) {
+        state.adminUser = null;
+        state.kasirUser = { email: cred.user.email };
+        state.memberUser = null;
+        state.customerSelectedHours.clear();
+        el.memberLoginForm.reset();
+        closeMemberModal();
+        renderAll();
+        showToast("Login Kasir berhasil — klik 📋 Upcoming untuk melihat Upcoming & Riwayat.");
+        return;
+      }
+
       if (isMemberEmail(cred.user.email)) {
         state.adminUser = null;
+        state.kasirUser = null;
         state.memberUser = parseMemberFromFirebaseUser(cred.user);
         el.memberLoginForm.reset();
         renderAll();
@@ -2913,9 +2995,9 @@ async function handleMemberLogin(ev) {
         return;
       }
 
-      // Akun tidak termasuk role Admin maupun Member -> tolak dengan aman
+      // Akun tidak termasuk role Admin, Kasir, maupun Member -> tolak dengan aman
       await state.fbModules.auth.signOut(state.auth).catch(() => {});
-      throw new Error("Akun ini belum terdaftar sebagai Admin atau Member.");
+      throw new Error("Akun ini belum terdaftar sebagai Admin, Kasir, atau Member.");
     }
 
     // 2. Mode Preview Admin cepat ("admin" + PIN)
@@ -3637,7 +3719,7 @@ function renderAdminUpcomingTable() {
       ? `<a class="up-mini-btn is-wa" href="${buildWaUrl(r.phone, `Halo ${r.name}, konfirmasi jadwal Singaraja Soccerfield tanggal ${formatDateLong(r.date)} jam ${formatHourRange(r.hour)} WITA.`)}" target="_blank" rel="noopener">💬 WA</a>`
       : "";
 
-    const editBtn = r.editableManual
+    const editBtn = (r.editableManual && Boolean(state.adminUser))
       ? `<button type="button" class="up-mini-btn" data-up-edit="${escapeHtml(r.date)}|${r.hour}">✏️ Edit</button>`
       : "";
 
@@ -3708,7 +3790,7 @@ function switchAdminUpcomingTab(tab) {
 }
 
 function openAdminUpcomingModal() {
-  if (!state.adminUser || !el.adminUpcomingModal) return;
+  if (!isStaffLoggedIn() || !el.adminUpcomingModal) return;
   state.adminUpSearch = "";
   if (el.adminUpcomingSearch) el.adminUpcomingSearch.value = "";
   el.adminUpcomingModal.classList.remove("hidden");
@@ -4448,14 +4530,16 @@ async function handleCreateLoyaltyCard(ev) {
 // ============================================================================
 
 async function handleAdminAuthClick() {
-  // Jika belum login Admin -> buka modal Login terpadu (atau Profil Member jika sudah login Member)
-  if (!state.adminUser) {
+  // Jika belum login Admin / Kasir -> buka modal Login terpadu (atau Profil Member jika sudah login Member)
+  if (!isStaffLoggedIn()) {
     openMemberModal("login");
     return;
   }
 
-  // Jika sedang login Admin -> langsung keluar ke tampilan pelanggan seketika
+  // Jika sedang login Admin atau Kasir -> langsung keluar ke tampilan pelanggan seketika
+  const wasKasir = Boolean(state.kasirUser) && !state.adminUser;
   state.adminUser = null;
+  state.kasirUser = null;
   state.customerSelectedHours.clear();
   renderAll();
 
@@ -4473,7 +4557,7 @@ async function handleAdminAuthClick() {
     } else {
       localStorage.removeItem(DEMO_ADMIN_KEY);
     }
-    showToast("Berhasil keluar dari Mode Admin.");
+    showToast(wasKasir ? "Berhasil keluar dari Mode Kasir." : "Berhasil keluar dari Mode Admin.");
   } catch (err) {
     console.error("Logout error:", err);
     showToast("Keluar dari Mode Admin.");
@@ -5488,6 +5572,75 @@ async function openAdminPhotosModal() {
   await loadAdminPhotoSessions();
 }
 
+function extractHoursFromTimeRange(timeRange) {
+  const s = String(timeRange || "");
+  const matches = [...s.matchAll(/(\d{1,2})\s*[:.]\s*\d{2}/g)];
+  const hrs = [];
+  if (matches.length >= 2) {
+    const hStart = parseInt(matches[0][1], 10);
+    const hEnd = parseInt(matches[1][1], 10);
+    if (Number.isInteger(hStart) && hStart >= 0 && hStart <= 23) {
+      const endLim = Number.isInteger(hEnd) && hEnd > hStart && hEnd - hStart <= 6 ? hEnd - 1 : hStart;
+      for (let h = hStart; h <= endLim; h++) hrs.push(h);
+    }
+  } else if (matches.length === 1) {
+    const h0 = parseInt(matches[0][1], 10);
+    if (Number.isInteger(h0) && h0 >= 0 && h0 <= 23) hrs.push(h0);
+  } else {
+    const m = s.match(/\b(\d{1,2})\b/);
+    if (m) {
+      const h0 = parseInt(m[1], 10);
+      if (Number.isInteger(h0) && h0 >= 0 && h0 <= 23) hrs.push(h0);
+    }
+  }
+  return hrs;
+}
+
+function findBookingContactForPhotoSession(dateStr, timeRange) {
+  const dStr = String(dateStr || "").trim();
+  const hrs = extractHoursFromTimeRange(timeRange);
+  if (!dStr || !hrs.length) return null;
+
+  for (const h of hrs) {
+    const sid = makeSlotId(dStr, h);
+    const up = state.upcomingMap.get(sid);
+    if (up && (up.handphone || up.fullname)) {
+      return { name: String(up.fullname || "").trim(), phone: String(up.handphone || "").trim(), source: "GoSport" };
+    }
+    const man = state.manualMap.get(sid);
+    if (man && (man.no_wa || man.nama_booking)) {
+      return { name: String(man.nama_booking || "").trim(), phone: String(man.no_wa || "").trim(), source: "Booking Web" };
+    }
+  }
+
+  // Cek juga data riwayat GoSport/DOKU/Manual untuk pertandingan yang sudah lewat
+  const histRows = state.adminHistoryCache?.rows || [];
+  if (histRows.length) {
+    for (const h of hrs) {
+      const hit = histRows.find((r) => r.date === dStr && Number(r.hour) === h && r.payCategory !== "cancelled" && (r.phone || r.name));
+      if (hit) {
+        return { name: String(hit.name || "").trim(), phone: String(hit.phone || "").trim(), source: hit.sourceLabel || "Riwayat" };
+      }
+    }
+  }
+  return null;
+}
+
+function resolvePhotoSessionContact(session) {
+  const directName = String(session?.customer_name || "").trim();
+  const directPhone = String(session?.customer_phone || "").trim();
+  if (directPhone) {
+    return { name: directName, phone: directPhone, autoMatched: false, source: "" };
+  }
+  const found = findBookingContactForPhotoSession(session?.date, session?.time_range);
+  return {
+    name: directName || found?.name || "",
+    phone: found?.phone || "",
+    autoMatched: Boolean(found?.phone),
+    source: found?.source || ""
+  };
+}
+
 async function loadAdminPhotoSessions() {
   if (!el.adminPhotosList) return;
   el.adminPhotosList.innerHTML = `<div class="empty-state">Memuat daftar sesi foto Google Drive...</div>`;
@@ -5503,6 +5656,16 @@ async function loadAdminPhotoSessions() {
     const readyCount = state.adminPhotoSessions.filter((s) => s.status === "ready" && Number(s.progress) >= 100).length;
     el.adminPhotosSummary.textContent = `${state.adminPhotoSessions.length} sesi foto • ${readyCount} siap 100%`;
     renderAdminPhotoSessions();
+
+    // Jika ada sesi foto yang belum ketemu nomor WA-nya (misal sesi kemarin/lewat), ambil riwayat booking 14 hari otomatis!
+    const needsHistory = state.adminPhotoSessions.some((s) => !resolvePhotoSessionContact(s).phone);
+    if (needsHistory && (!state.adminHistoryCache || Date.now() - state.adminHistoryCache.fetchedAt > 120_000)) {
+      loadAdminHistoryRows(14, false).then(() => {
+        if (el.adminPhotosModal && !el.adminPhotosModal.classList.contains("hidden")) {
+          renderAdminPhotoSessions();
+        }
+      }).catch(() => {});
+    }
   } catch (err) {
     el.adminPhotosList.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
   }
@@ -5570,8 +5733,15 @@ function renderAdminPhotoSessions() {
     const pct = Math.max(0, Math.min(100, Math.round(Number(s.progress || 0))));
     const isReady = s.status === "ready" && pct >= 100;
     const privUrl = buildPrivatePhotoUrl(s.token);
+    const contact = resolvePhotoSessionContact(s);
     const fileTxt = s.total_files > 0 ? `${s.uploaded_count || 0}/${s.total_files} file` : (s.uploaded_count > 0 ? `${s.uploaded_count} file` : "");
-    const metaParts = [s.customer_name || "", s.customer_phone || "", fileTxt].filter(Boolean);
+    const contactLabel = contact.name
+      ? `${contact.name}${contact.phone ? ` (${contact.phone})` : ""}${contact.autoMatched ? ` • Auto ${contact.source}` : ""}`
+      : (contact.phone ? `${contact.phone}${contact.autoMatched ? ` • Auto ${contact.source}` : ""}` : "");
+    const metaParts = [contactLabel, fileTxt].filter(Boolean);
+    const waShortTarget = contact.phone
+      ? (contact.name ? contact.name.split(/\s+/)[0].slice(0, 12) : contact.phone.slice(-4))
+      : "";
     return `
       <div class="photo-session-card ${isReady ? "is-ready" : "is-uploading"}" data-photo-token="${escapeHtml(s.token)}">
         <div class="psc-head">
@@ -5585,7 +5755,7 @@ function renderAdminPhotoSessions() {
         </div>
 
         <div class="psc-meta">
-          ${metaParts.length ? `<span>${escapeHtml(metaParts.join(" • "))}</span>` : `<span>Sesi Lapangan</span>`}
+          ${metaParts.length ? `<span>${escapeHtml(metaParts.join(" • "))}</span>` : `<span>Sesi Lapangan (Belum ada No WA booking)</span>`}
           ${s.drive_url
             ? `<a href="${escapeHtml(s.drive_url)}" target="_blank" rel="noopener" class="psc-drive-link">Buka Drive ↗</a>`
             : `<span class="psc-drive-wait">Menunggu link Drive...</span>`}
@@ -5595,7 +5765,7 @@ function renderAdminPhotoSessions() {
 
         <div class="psc-primary-btns">
           <button type="button" class="btn btn-outline btn-sm psc-btn-full" data-p-action="copy">📋 Salin Link</button>
-          <button type="button" class="btn btn-wa btn-sm psc-btn-full" data-p-action="wa">💬 Kirim WA</button>
+          <button type="button" class="btn btn-wa btn-sm psc-btn-full" data-p-action="wa">${contact.phone ? `💬 Kirim WA → ${escapeHtml(waShortTarget)}` : "💬 Kirim WA"}</button>
         </div>
 
         <div class="psc-tools-grid">
@@ -5648,8 +5818,9 @@ async function handleAdminPhotoAction(ev) {
   }
 
   if (act === "wa") {
+    const contact = resolvePhotoSessionContact(session);
     const isReady = session.status === "ready" && Number(session.progress) >= 100;
-    const namaLine = session.customer_name ? ` (${session.customer_name})` : "";
+    const namaLine = contact.name ? ` (${contact.name})` : "";
     const statusLine = isReady
       ? `Semua foto sudah 100% terupload dan langsung bisa dibuka sekarang!`
       : `Foto saat ini sedang proses upload ke Google Drive. Begitu mencapai 100%, tombol Google Drive pada link di bawah akan terbuka otomatis.`;
@@ -5661,9 +5832,12 @@ async function handleAdminPhotoAction(ev) {
       `🔗 Link Foto:\n${privUrl}\n\n` +
       `${statusLine}\n` +
       `Terima kasih sudah bermain! ⚽`;
-    const waUrl = session.customer_phone
-      ? buildWaUrl(session.customer_phone, msg)
+    const waUrl = contact.phone
+      ? buildWaUrl(contact.phone, msg)
       : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    if (contact.phone) {
+      showToast(`💬 Membuka WhatsApp langsung ke ${contact.name || contact.phone}...`);
+    }
     window.open(waUrl, "_blank", "noopener");
     return;
   }
@@ -5795,8 +5969,10 @@ function bindUIEvents() {
       renderSlotsForSelectedDay();
       renderCustomerBookingBar();
     } else if (action === "admin-create") {
+      if (!state.adminUser) return;
       openClosureModal("create", state.selectedDate, hour);
     } else if (action === "admin-edit") {
+      if (!state.adminUser) return;
       openClosureModal("edit", state.selectedDate, hour);
     }
   });
@@ -6100,6 +6276,21 @@ function bindUIEvents() {
     });
   }
   if (el.photoSessionCreateForm) el.photoSessionCreateForm.addEventListener("submit", handleCreatePhotoSession);
+  const autoFillPhotoContact = () => {
+    const dStr = (el.pDate?.value || "").trim();
+    const tr = (el.pTimeRange?.value || "").trim();
+    const found = findBookingContactForPhotoSession(dStr, tr);
+    if (!found) return;
+    if (el.pCustomerName && !el.pCustomerName.value.trim() && found.name) {
+      el.pCustomerName.value = found.name;
+    }
+    if (el.pCustomerPhone && !el.pCustomerPhone.value.trim() && found.phone) {
+      el.pCustomerPhone.value = found.phone;
+    }
+  };
+  if (el.pDate) el.pDate.addEventListener("change", autoFillPhotoContact);
+  if (el.pTimeRange) el.pTimeRange.addEventListener("change", autoFillPhotoContact);
+  if (el.pTimeRange) el.pTimeRange.addEventListener("blur", autoFillPhotoContact);
   if (el.btnRefreshAdminPhotos) el.btnRefreshAdminPhotos.addEventListener("click", loadAdminPhotoSessions);
   if (el.adminPhotosList) el.adminPhotosList.addEventListener("click", handleAdminPhotoAction);
 
@@ -6385,7 +6576,7 @@ function bindUIEvents() {
 
   document.querySelectorAll("[data-nav]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      if (state.adminUser) return;
+      if (isStaffLoggedIn()) return;
       setActiveView(btn.dataset.nav);
     });
   });
@@ -6409,7 +6600,7 @@ function bindUIEvents() {
   }
   if (el.btnBrandHome) {
     el.btnBrandHome.addEventListener("click", () => {
-      if (!state.adminUser) setActiveView("home");
+      if (!isStaffLoggedIn()) setActiveView("home");
     });
   }
   if (el.btnDockAdmin) {
@@ -6442,7 +6633,7 @@ function bindUIEvents() {
         holdExpired = true;
       }
     }
-    if (holdExpired || (!state.adminUser && state.activeView === "schedule")) {
+    if (holdExpired || (!isStaffLoggedIn() && state.activeView === "schedule")) {
       renderSlotsForSelectedDay();
       renderCustomerBookingBar();
     }

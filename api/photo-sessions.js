@@ -20,6 +20,40 @@ async function verifyAdminOrBot(req) {
   return decoded;
 }
 
+function extractStartHourFromRange(timeRange) {
+  const m = String(timeRange || "").match(/(\d{1,2})\s*[:.]\s*\d{2}/) || String(timeRange || "").match(/\b(\d{1,2})\b/);
+  if (!m) return null;
+  const h = parseInt(m[1], 10);
+  return Number.isInteger(h) && h >= 0 && h <= 23 ? String(h).padStart(2, "0") : null;
+}
+
+async function lookupBookingContactForSlot(db, dateStr, timeRange) {
+  const hh = extractStartHourFromRange(timeRange);
+  if (!hh || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return { name: "", phone: "" };
+  const slotId = `${dateStr}_${hh}:00`;
+  try {
+    const [upSnap, manSnap] = await Promise.all([
+      db.collection("upcoming_bookings").doc(slotId).get(),
+      db.collection("manual_closures").doc(slotId).get()
+    ]);
+    if (upSnap.exists) {
+      const u = upSnap.data() || {};
+      const phone = String(u.handphone || "").trim();
+      const name = String(u.fullname || "").trim();
+      if (phone || name) return { name, phone };
+    }
+    if (manSnap.exists) {
+      const m = manSnap.data() || {};
+      const phone = String(m.no_wa || "").trim();
+      const name = String(m.nama_booking || "").trim();
+      if (phone || name) return { name, phone };
+    }
+  } catch (e) {
+    console.warn("lookupBookingContactForSlot:", e.message);
+  }
+  return { name: "", phone: "" };
+}
+
 function generateSecureToken() {
   return "ssf_" + crypto.randomBytes(8).toString("hex");
 }
@@ -340,8 +374,13 @@ module.exports = async function handler(req, res) {
       // Create sesi foto baru (drive_url boleh kosong dulu saat status=uploading — diisi otomatis oleh bot/admin!)
       const dateStr = String(body.date || "").trim();
       const timeRange = String(body.time_range || "").trim();
-      const customerName = String(body.customer_name || "").trim();
-      const customerPhone = String(body.customer_phone || "").trim();
+      let customerName = String(body.customer_name || "").trim();
+      let customerPhone = String(body.customer_phone || "").trim();
+      if (!customerPhone || !customerName) {
+        const autoContact = await lookupBookingContactForSlot(db, dateStr, timeRange);
+        if (!customerName && autoContact.name) customerName = autoContact.name;
+        if (!customerPhone && autoContact.phone) customerPhone = autoContact.phone;
+      }
       const driveUrl = String(body.drive_url || "").trim();
       const totalFiles = Math.max(0, Number(body.total_files || 0));
       const initialProgress = Math.max(0, Math.min(100, Math.round(Number(body.progress || 0))));

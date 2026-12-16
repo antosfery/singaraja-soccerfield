@@ -4,14 +4,16 @@ const { getDb, setCors, pad2, rebuildManualBundle } = require("./_lib/firebase")
 const API_BASE = "https://mybossolution.com/openapi/v2";
 const SINGARAJA_FIELD_ID = "aDhYcTd6d0ZmSzlXRk91azYvZmpDZz09";
 const ADMIN_EMAILS = ["antosfery@gmail.com"];
+const KASIR_EMAILS = ["kasir@singarajasoccerfield.my.id"];
 
-async function verifyAdminBearer(req) {
+async function verifyStaffBearer(req) {
   const m = String(req.headers?.authorization || "").match(/^Bearer\s+(.+)$/i);
-  if (!m) throw Object.assign(new Error("Token Admin diperlukan."), { statusCode: 401 });
+  if (!m) throw Object.assign(new Error("Token Admin/Kasir diperlukan."), { statusCode: 401 });
   getDb();
   const decoded = await admin.auth().verifyIdToken(m[1].trim());
-  if (!ADMIN_EMAILS.includes(String(decoded.email || "").toLowerCase())) {
-    throw Object.assign(new Error("Khusus Admin."), { statusCode: 403 });
+  const email = String(decoded.email || "").toLowerCase();
+  if (!ADMIN_EMAILS.includes(email) && !KASIR_EMAILS.includes(email)) {
+    throw Object.assign(new Error("Khusus Admin atau Kasir."), { statusCode: 403 });
   }
   return decoded;
 }
@@ -316,10 +318,10 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
-  // ADMIN-ONLY: Ambil data Riwayat (sudah lewat) dari GoSport /order/history + payment_orders DOKU
+  // ADMIN & KASIR ONLY: Ambil data Riwayat (sudah lewat) dari GoSport /order/history + payment_orders DOKU
   if (String(req.query?.action || "").toLowerCase() === "history") {
     try {
-      await verifyAdminBearer(req);
+      await verifyStaffBearer(req);
       const apiKey = (process.env.GOSPORT_API_KEY || "").trim();
       const days = Math.max(1, Math.min(90, parseInt(req.query?.days || "14", 10) || 14));
       const nowWita = getWitaNowParts();

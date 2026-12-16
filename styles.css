@@ -3012,6 +3012,9 @@ input:focus, select:focus { outline: none; border-color: #000000; }
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 10px;
 }
+.admin-cmd-grid.is-kasir {
+  grid-template-columns: minmax(0, 340px);
+}
 
 .admin-menu-btn {
   display: flex;

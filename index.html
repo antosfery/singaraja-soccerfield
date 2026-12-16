@@ -152,7 +152,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261215u" />
+  <link rel="stylesheet" href="./styles.css?v=20261216a" />
 </head>
 <body class="header-over-hero">
   <!-- ========================================================================
@@ -629,22 +629,22 @@
         </div>
       </div>
 
-      <!-- Menu Cepat Admin Estetik (Bagian Atas Dashboard — KHUSUS ADMIN) -->
-      <section id="adminQuickMenu" class="admin-command-bar hidden" aria-label="Menu Cepat Admin">
+      <!-- Menu Cepat Admin / Kasir Estetik (Bagian Atas Dashboard) -->
+      <section id="adminQuickMenu" class="admin-command-bar hidden" aria-label="Menu Cepat Admin &amp; Kasir">
         <div class="admin-cmd-head">
           <div class="admin-cmd-title-wrap">
-            <span class="admin-cmd-eyebrow"><i class="admin-live-dot"></i> ADMIN COMMAND CENTER</span>
-            <h2 class="admin-cmd-title">Kelola Lapangan &amp; Pelanggan</h2>
+            <span id="adminCmdEyebrow" class="admin-cmd-eyebrow"><i class="admin-live-dot"></i> ADMIN COMMAND CENTER</span>
+            <h2 id="adminCmdTitle" class="admin-cmd-title">Kelola Lapangan &amp; Pelanggan</h2>
           </div>
           <div class="admin-cmd-head-actions">
             <button id="btnAdminLogoutAlt" class="admin-cmd-logout" type="button">
               <span>🚪</span>
-              <span>Keluar Admin</span>
+              <span id="adminLogoutLabel">Keluar Admin</span>
             </button>
           </div>
         </div>
 
-        <div class="admin-cmd-grid">
+        <div id="adminCmdGrid" class="admin-cmd-grid">
           <button id="btnAdminUpcoming" class="admin-menu-btn tone-cyan" type="button">
             <span class="admin-menu-icon" aria-hidden="true">📋</span>
             <span class="admin-menu-copy">
@@ -1981,6 +1981,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261215v"></script>
+  <script type="module" src="./app.js?v=20261216a"></script>
 </body>
 </html>

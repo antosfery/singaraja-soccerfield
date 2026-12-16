@@ -24,6 +24,7 @@ export const APP_CONFIG = {
   arenaName: "Singaraja Soccerfield",
   sportName: "Mini Soccer",
   adminEmails: ["antosfery@gmail.com"],
+  kasirEmails: ["kasir@singarajasoccerfield.my.id"],
   memberEmailDomain: "member.singarajasoccerfield.my.id",
   bookingWaNumber: "085137770828",
   communityWaUrl: "https://chat.whatsapp.com/CiBOcKkIlF7IeExHaTKpie?s=sw&p=a&iam=2",
