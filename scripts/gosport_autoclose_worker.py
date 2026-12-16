@@ -448,6 +448,7 @@ class GosportCmsSession:
         cell.click()
 
     def _select_time(self, select_locator, target_time: str):
+        time.sleep(0.12)
         select_locator.click()
         dd = self.page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden)").last
         dd.wait_for(state="visible", timeout=5000)
@@ -456,20 +457,52 @@ class GosportCmsSession:
         dd.locator(".ant-select-item-option").first.wait_for(state="visible", timeout=5000)
 
         exact_pat = re.compile(rf"^\s*{re.escape(target_time)}\s*$")
-        # Scan mulus dari atas ke bawah dengan scrollTop agar 01:00 s.d. 24:00 selalu ketemu tanpa melompat
-        holder.evaluate("el => { el.scrollTop = 0; }")
-        time.sleep(0.08)
 
-        max_scroll = holder.evaluate("el => Math.max(0, el.scrollHeight - el.clientHeight)") or 1200
-        step_px = 110
-        for pos in list(range(0, int(max_scroll) + step_px, step_px)) + [int(max_scroll)]:
-            holder.evaluate("(el, y) => { el.scrollTop = y; }", pos)
-            time.sleep(0.06)
-            target_opt = dd.locator(".ant-select-item-option").filter(has_text=exact_pat).first
-            if target_opt.count() > 0 and target_opt.is_visible():
-                target_opt.scroll_into_view_if_needed()
-                target_opt.click()
+        def try_click_option() -> bool:
+            opt = dd.locator(f'.ant-select-item-option[title="{target_time}"]').first
+            if opt.count() == 0:
+                opt = dd.locator(".ant-select-item-option").filter(has_text=exact_pat).first
+            if opt.count() > 0 and opt.is_visible():
+                opt.scroll_into_view_if_needed()
+                opt.click()
+                time.sleep(0.10)
+                return True
+            return False
+
+        # Cek langsung tanpa scroll dulu
+        if try_click_option():
+            return
+
+        # Metode 1: Scroll bertahap via scrollTop + dispatch Event('scroll') agar rc-virtual-list pasti merender ulang
+        holder.evaluate("el => { el.scrollTop = 0; el.dispatchEvent(new Event('scroll', { bubbles: true })); }")
+        time.sleep(0.08)
+        inner_h = holder.evaluate(
+            """el => {
+                const inner = el.querySelector('.rc-virtual-list-holder-inner');
+                return Math.max(el.scrollHeight || 0, inner ? inner.offsetHeight : 0, 900);
+            }"""
+        )
+        max_scroll = max(int(inner_h) - 100, 900)
+        step_px = 96
+        for pos in list(range(0, max_scroll + step_px, step_px)) + [max_scroll]:
+            holder.evaluate("(el, y) => { el.scrollTop = y; el.dispatchEvent(new Event('scroll', { bubbles: true })); }", pos)
+            time.sleep(0.05)
+            if try_click_option():
                 return
+
+        # Metode 2 (Fallback super andal): Hover holder & gulir dengan real mouse wheel dari atas ke bawah!
+        box = holder.bounding_box()
+        if box:
+            cx = box["x"] + box["width"] * 0.5
+            cy = box["y"] + box["height"] * 0.5
+            self.page.mouse.move(cx, cy)
+            holder.evaluate("el => { el.scrollTop = 0; el.dispatchEvent(new Event('scroll', { bubbles: true })); }")
+            time.sleep(0.08)
+            for _ in range(28):
+                if try_click_option():
+                    return
+                self.page.mouse.wheel(0, 120)
+                time.sleep(0.05)
 
         raise RuntimeError(f"Opsi jam tidak ditemukan di dropdown: {target_time}")
 
@@ -710,7 +743,20 @@ def process_pending_groups(db, cms: GosportCmsSession, api_key: str, pending_doc
 
         try:
             for sh, eh in sub_ranges:
-                cms.submit_arena_tutup(akt, d_str, sh, eh)
+                last_err = None
+                for attempt in range(1, 3):
+                    try:
+                        if attempt > 1:
+                            log(f"  Retry #{attempt} tutup [{d_str} {sh:02d}:00-{eh:02d}:00]...")
+                            cms.ensure_on_tutup_page(wait_for_login=False, force_reload=True)
+                        cms.submit_arena_tutup(akt, d_str, sh, eh)
+                        last_err = None
+                        break
+                    except Exception as e_try:
+                        last_err = e_try
+                        time.sleep(0.6)
+                if last_err is not None:
+                    raise last_err
                 for h in range(sh, eh + 1):
                     ongoing_slots.add((d_str, h))
             elapsed = time.perf_counter() - t0
