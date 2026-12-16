@@ -5119,6 +5119,8 @@ async function runAdminFaceIndexing(tokenKey, btn) {
 const LUT_PRESET_DEFAULTS = {
   original:   { exp: 0, con: 0, sat: 0, temp: 0, sharp: 0, vig: 0 },
   sss3255:    { exp: 3, con: 8, sat: 4, temp: 0, sharp: 0, vig: 14 },
+  skinbright: { exp: 5, con: 6, sat: 2, temp: -3, sharp: 6, vig: 8 },
+  backlight:  { exp: 6, con: 8, sat: 4, temp: 2, sharp: 12, vig: 6 },
   champions:  { exp: 3, con: 14, sat: 8, temp: -10, sharp: 10, vig: 22 },
   premier:    { exp: 5, con: 10, sat: 10, temp: 2, sharp: 12, vig: 10 },
   derby:      { exp: -2, con: 20, sat: -4, temp: 4, sharp: 14, vig: 30 },
@@ -5369,6 +5371,8 @@ function renderLutToCanvas(canvas, maxLongSide, showOriginalOnly = false) {
   const preset = le.preset;
   const needHsv =
     preset === "sss3255" ||
+    preset === "skinbright" ||
+    preset === "backlight" ||
     preset === "vivid" ||
     preset === "sunset" ||
     preset === "champions" ||
@@ -5410,6 +5414,40 @@ function renderLutToCanvas(canvas, maxLongSide, showOriginalOnly = false) {
         h = (h + turfM * gd * 0.70 + 360) % 360;
         s = s + turfM * (0.54 - s) * 0.56;
         v = Math.max(0, Math.min(1, v - turfM * 0.085 * lutSmoothstep(0.44, 0.88, v)));
+      } else if (preset === "skinbright") {
+        // Kulit Cerah: angkat kecerahan kulit jadi lebih putih bersih & sehat, kurangi kusam/kuning, rumput tetap segar!
+        const skinM =
+          lutHueWindow(h, 22, 18, 16) *
+          lutSmoothstep(0.05, 0.18, s) *
+          (1 - lutSmoothstep(0.55, 0.82, s)) *
+          lutSmoothstep(0.08, 0.26, v);
+        const turfM = lutHueWindow(h, 112, 42, 18) * lutSmoothstep(0.09, 0.22, s) * lutSmoothstep(0.14, 0.30, v);
+        // Geser halus hue kulit ke peach-rosy bersih (anti kusam kekuningan) & kurangi saturasi kuning kulit
+        const sd = (((18.5 - h + 180) % 360) + 360) % 360 - 180;
+        h = (h + skinM * sd * 0.28 + 360) % 360;
+        s = s * (1 - 0.24 * skinM);
+        // Angkat luminance kulit +16% secara lembut tanpa membuat highlight pecah
+        v = Math.min(1, v + skinM * 0.165 * Math.max(0.15, (0.95 - v) / 0.95));
+        // Angkat bayangan wajah gelap secara halus agar wajah makin bening
+        const faceShadowLift = skinM * (1 - lutSmoothstep(0.18, 0.55, v)) * 0.075;
+        v = Math.min(1, v + faceShadowLift);
+        // Rumput tetap kaya warna hijau segar kontras dengan kulit cerah
+        s = Math.min(1, s * (1 + turfM * 0.08));
+      } else if (preset === "backlight") {
+        // Cahaya Benderang Belakang + Wajah Terang Jelas: shadow recovery kuat + pencerah wajah + highlight berpendar!
+        const skinM =
+          lutHueWindow(h, 22, 18, 16) *
+          lutSmoothstep(0.05, 0.18, s) *
+          (1 - lutSmoothstep(0.56, 0.82, s)) *
+          lutSmoothstep(0.06, 0.24, v);
+        const sd = (((19.5 - h + 180) % 360) + 360) % 360 - 180;
+        h = (h + skinM * sd * 0.22 + 360) % 360;
+        s = s * (1 - 0.16 * skinM);
+        // Fill-light khusus wajah & shadow recovery agar subjek depan TIDAK gelap meski belakang bercahaya benderang
+        const shadowFill = (1 - lutSmoothstep(0.06, 0.50, v)) * 0.095;
+        const skinLift = skinM * 0.17 * Math.max(0.16, (0.94 - v) / 0.94);
+        const brightBloom = lutSmoothstep(0.68, 0.96, v) * 0.065;
+        v = Math.min(1, v + shadowFill + skinLift + brightBloom);
       } else if (preset === "champions") {
         // Champions Night: bayangan biru navy UEFA, rumput emerald pekat, jersey putih/terang bersinar!
         const turfM = lutHueWindow(h, 118, 40, 18) * lutSmoothstep(0.10, 0.24, s);
@@ -5509,6 +5547,53 @@ function renderLutToCanvas(canvas, maxLongSide, showOriginalOnly = false) {
     applySharpenCanvasData(d, outW, outH, Number(le.sharp) / 100);
   }
   ctx.putImageData(imgData, 0, 0);
+
+  // Efek Cahaya Benderang di Belakang Foto (Mode Screen optik: terang bercahaya di atas-belakang, wajah tetap tajam!)
+  if (preset === "backlight") {
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+
+    // 1) Cahaya benderang utama dari belakang atas-tengah (langit / sorot lampu stadion)
+    const mainGlow = ctx.createRadialGradient(
+      outW * 0.5, outH * 0.06, Math.min(outW, outH) * 0.02,
+      outW * 0.5, outH * 0.16, Math.max(outW, outH) * 0.76
+    );
+    mainGlow.addColorStop(0, "rgba(255, 253, 246, 0.82)");
+    mainGlow.addColorStop(0.28, "rgba(255, 246, 224, 0.48)");
+    mainGlow.addColorStop(0.58, "rgba(186, 230, 255, 0.18)");
+    mainGlow.addColorStop(1, "rgba(186, 230, 255, 0)");
+    ctx.fillStyle = mainGlow;
+    ctx.fillRect(0, 0, outW, outH);
+
+    // 2) Sorot lampu stadion belakang kiri & kanan (rim backlight lembut)
+    for (const [fx, fy, col] of [
+      [outW * 0.14, outH * 0.10, "rgba(255, 248, 225, 0.44)"],
+      [outW * 0.86, outH * 0.10, "rgba(215, 240, 255, 0.44)"]
+    ]) {
+      const sideGlow = ctx.createRadialGradient(fx, fy, 0, fx, fy, Math.max(outW, outH) * 0.46);
+      sideGlow.addColorStop(0, col);
+      sideGlow.addColorStop(0.45, "rgba(255, 255, 255, 0.12)");
+      sideGlow.addColorStop(1, "rgba(255, 255, 255, 0)");
+      ctx.fillStyle = sideGlow;
+      ctx.fillRect(0, 0, outW, outH);
+    }
+
+    // 3) Berkas sinar diagonal tipis dari belakang (volumetric light rays)
+    const rayGrad = ctx.createLinearGradient(outW * 0.5, 0, outW * 0.5, outH * 0.72);
+    rayGrad.addColorStop(0, "rgba(255, 252, 240, 0.24)");
+    rayGrad.addColorStop(0.55, "rgba(255, 250, 235, 0.08)");
+    rayGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+    ctx.fillStyle = rayGrad;
+    ctx.beginPath();
+    ctx.moveTo(outW * 0.34, 0);
+    ctx.lineTo(outW * 0.66, 0);
+    ctx.lineTo(outW * 0.94, outH * 0.72);
+    ctx.lineTo(outW * 0.06, outH * 0.72);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+  }
 
   // Vignette / Background Atas & Tepi Lebih Gelap
   const vigVal = Number(le.vig || 0);
