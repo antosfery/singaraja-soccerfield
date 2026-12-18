@@ -167,13 +167,13 @@ async function fetchDokuOrderStatus(invoiceNumber) {
   return await resp.json();
 }
 
-// Biaya layanan dibebankan ke pelanggan agar lapangan terima bersih 100% DP 50%:
-// - Virtual Account (Utama): flat Rp 5.000 (menutup fee VA Rp 4.000-4.500 + PPN 11%)
-// - QRIS: 0,8% dibulatkan ke ratusan terdekat, min Rp 1.000 (menutup MDR 0,7% + PPN 11%)
+// Biaya layanan:
+// - Virtual Account: flat Rp 5.000 (dibebankan ke pelanggan)
+// - QRIS: Rp 0 / GRATIS untuk pelanggan (MDR ditanggung pengelola lapangan)
 function calculateAdminFee(dpAmount, paymentMethod = "va") {
   const m = String(paymentMethod || "va").toLowerCase();
   if (m === "qris") {
-    return Math.max(1000, Math.ceil((Number(dpAmount || 0) * 0.008) / 100) * 100);
+    return 0;
   }
   return 5000;
 }

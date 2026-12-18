@@ -319,6 +319,22 @@ function sanitizeDokuText(raw, maxLen = 95) {
     const safeEmail = `${dokuPhone}@booking.singarajasoccerfield.my.id`;
 
     const buildPayload = (includeMethodFilter) => {
+      const lineItems = [
+        {
+          id: `${paymentType === "full" ? "LUNAS" : "DP50"}-${firstSlot.date}`,
+          name: sanitizeDokuText(`${typeLabel} Mini Soccer (${slotSummary})${promoShort}`, 95),
+          quantity: 1,
+          price: payAmount
+        }
+      ];
+      if (adminFee > 0) {
+        lineItems.push({
+          id: `FEE-${paymentMethod.toUpperCase()}`,
+          name: sanitizeDokuText(`Biaya Layanan Pembayaran (${methodLabel})`, 95),
+          quantity: 1,
+          price: adminFee
+        });
+      }
       const p = {
         order: {
           amount: grossAmount,
@@ -328,20 +344,7 @@ function sanitizeDokuText(raw, maxLen = 95) {
           callback_url_cancel: `${siteOrigin}/`,
           auto_redirect: true,
           disable_retry_payment: false,
-          line_items: [
-            {
-              id: `${paymentType === "full" ? "LUNAS" : "DP50"}-${firstSlot.date}`,
-              name: sanitizeDokuText(`${typeLabel} Mini Soccer (${slotSummary})${promoShort}`, 95),
-              quantity: 1,
-              price: payAmount
-            },
-            {
-              id: `FEE-${paymentMethod.toUpperCase()}`,
-              name: sanitizeDokuText(`Biaya Layanan Pembayaran (${methodLabel})`, 95),
-              quantity: 1,
-              price: adminFee
-            }
-          ]
+          line_items: lineItems
         },
         payment: {
           payment_due_date: expiryMinutes

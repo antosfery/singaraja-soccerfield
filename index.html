@@ -1075,21 +1075,21 @@
         <div class="form-row">
           <span class="field-label">Pilih Metode Pembayaran *</span>
           <div class="pay-method-grid" id="payMethodGrid">
-            <label class="pay-method-card is-active" data-pay-method="va">
-              <input type="radio" name="payMethod" value="va" checked />
-              <div class="pay-method-head">
-                <strong>🏦 Virtual Account</strong>
-                <span class="pay-method-badge">Utama</span>
-              </div>
-              <span class="pay-method-sub">BRI, BNI, Permata, BSI, &amp; Bank Lain • Admin flat Rp 5.000</span>
-            </label>
-            <label class="pay-method-card is-soon" data-pay-method="qris">
-              <input type="radio" name="payMethod" value="qris" />
+            <label class="pay-method-card is-active" data-pay-method="qris">
+              <input type="radio" name="payMethod" value="qris" checked />
               <div class="pay-method-head">
                 <strong>📱 QRIS</strong>
-                <span class="pay-method-badge badge-soon">Proses</span>
+                <span class="pay-method-badge badge-alt">Gratis Admin</span>
               </div>
-              <span class="pay-method-sub">Sedang proses aktivasi • Sementara gunakan Virtual Account</span>
+              <span class="pay-method-sub">GoPay, DANA, OVO, m-Banking • Gratis Admin (Rp 0)</span>
+            </label>
+            <label class="pay-method-card" data-pay-method="va">
+              <input type="radio" name="payMethod" value="va" />
+              <div class="pay-method-head">
+                <strong>🏦 Virtual Account</strong>
+                <span class="pay-method-badge">Aktif</span>
+              </div>
+              <span class="pay-method-sub">BRI, BNI, Permata, BSI, &amp; Bank Lain • Admin Rp 5.000</span>
             </label>
           </div>
           <div id="payMethodNotice" class="alert alert-info hidden" style="margin-top:8px;"></div>
@@ -1983,6 +1983,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261216b"></script>
+  <script type="module" src="./app.js?v=20261218a"></script>
 </body>
 </html>

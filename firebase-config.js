@@ -33,7 +33,7 @@ export const APP_CONFIG = {
   // Pembayaran DP 50% Online via DOKU Checkout API v1 (Live Production).
   enableOnlinePayment: true,
   // Set true setelah status QRIS di Dashboard DOKU berubah dari "Updating" menjadi "ACTIVE".
-  enableDokuQris: false,
+  enableDokuQris: true,
   // Isi URL deployment Vercel Anda setelah deploy (misal "https://singaraja-soccerfield.vercel.app").
   // Kosongkan "" untuk menjalankan Mode Simulasi Sandbox langsung di browser (localhost).
   paymentApiBaseUrl: "",

@@ -1,4 +1,4 @@
-import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261216a";
+import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261218a";
 
 const HARI_ID = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 const HARI_SHORT = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
@@ -1789,7 +1789,7 @@ function getSelectedPaymentType(hasDiscount = false) {
 
 function calcAdminFeeClient(payAmount, method = "va") {
   if (method === "qris") {
-    return Math.max(1000, Math.ceil((Number(payAmount || 0) * 0.008) / 100) * 100);
+    return 0;
   }
   return 5000;
 }
@@ -1860,7 +1860,8 @@ function renderPaySummaryBox() {
   const method = getSelectedPaymentMethod();
   const adminFee = calcAdminFeeClient(payAmount, method);
   const gross = payAmount + adminFee;
-  const methodText = method === "qris" ? "QRIS (0,8%)" : "Virtual Account (Flat)";
+  const methodText = method === "qris" ? "QRIS" : "Virtual Account (Flat)";
+  const feeDisplay = adminFee > 0 ? formatRp(adminFee) : "Rp 0 (GRATIS)";
   const typeRowLabel = payType === "full" ? "Bayar Lunas (100%)" : "DP 50% Lapangan";
 
   const promoRows = hasDiscount
@@ -1876,7 +1877,7 @@ function renderPaySummaryBox() {
     ${promoRows}
     <div class="pay-summary-row"><span>Sisa Pelunasan di Lokasi</span><span>${remaining > 0 ? formatRp(remaining) : "Rp 0 (Lunas)"}</span></div>
     <div class="pay-summary-row"><span>${typeRowLabel}</span><strong>${formatRp(payAmount)}</strong></div>
-    <div class="pay-summary-row"><span>Biaya Layanan (${methodText})</span><strong>${formatRp(adminFee)}</strong></div>
+    <div class="pay-summary-row"><span>Biaya Admin (${methodText})</span><strong${adminFee === 0 ? ' style="color:#059669;"' : ""}>${feeDisplay}</strong></div>
     <div class="pay-summary-row pay-summary-dp"><span>Total Bayar Sekarang</span><span>${formatRp(gross)}</span></div>
   `;
 
@@ -1932,18 +1933,21 @@ function openPaymentModal() {
     el.payManualContactFields.classList.toggle("hidden", hasAutoMemberContact);
   }
 
-  renderPaySummaryBox();
+  if (el.payMethodGrid) {
+    if (!APP_CONFIG.enableDokuQris) {
+      const vaRadio = el.payMethodGrid.querySelector('input[name="payMethod"][value="va"]');
+      if (vaRadio) vaRadio.checked = true;
+    }
+    const chosenMethod = getSelectedPaymentMethod();
+    el.payMethodGrid.querySelectorAll(".pay-method-card").forEach((card) => {
+      card.classList.toggle("is-active", card.dataset.payMethod === chosenMethod);
+    });
+  }
   if (el.payMethodNotice) {
     el.payMethodNotice.classList.add("hidden");
     el.payMethodNotice.textContent = "";
   }
-  if (!APP_CONFIG.enableDokuQris && el.payMethodGrid) {
-    const vaRadio = el.payMethodGrid.querySelector('input[name="payMethod"][value="va"]');
-    if (vaRadio) vaRadio.checked = true;
-    el.payMethodGrid.querySelectorAll(".pay-method-card").forEach((card) => {
-      card.classList.toggle("is-active", card.dataset.payMethod === "va");
-    });
-  }
+  renderPaySummaryBox();
   el.payFormError.classList.add("hidden");
   clearPaymentTimers();
   showPaymentStep("form");
@@ -2130,10 +2134,12 @@ async function handleCreatePayment(ev) {
     const methodLabel = order.payment_method === "qris" ? "QRIS" : "Virtual Account";
     const typeLabel = order.payment_type === "full" ? "Bayar Lunas" : "DP 50%";
     const paidNominal = order.pay_amount ?? order.dp_amount ?? payAmount;
+    const feeVal = Number(order.admin_fee || 0);
+    const feePart = feeVal > 0 ? ` + Admin ${formatRp(feeVal)}` : " • Gratis Admin";
     el.payOrderId.textContent = `Order: ${order.order_id}`;
     el.payDpNominal.textContent = formatRp(order.gross_amount || paidNominal);
     el.payOrderDetail.textContent =
-      `${typeLabel} ${formatRp(paidNominal)} + Admin ${formatRp(order.admin_fee || 0)} (${methodLabel}) • ${formatSlotsCompact(order.slots || slots)}`;
+      `${typeLabel} ${formatRp(paidNominal)}${feePart} (${methodLabel}) • ${formatSlotsCompact(order.slots || slots)}`;
 
     el.payModeBadge.textContent = order.is_sandbox
       ? "🧪 DOKU SANDBOX / UJI COBA"
@@ -2191,7 +2197,11 @@ async function handleCreatePayment(ev) {
     el.payFormError.classList.remove("hidden");
   } finally {
     el.btnCreatePayment.disabled = false;
-    renderPaySummaryBox();
+    if (el.payMethodNotice) {
+    el.payMethodNotice.classList.add("hidden");
+    el.payMethodNotice.textContent = "";
+  }
+  renderPaySummaryBox();
   }
 }
 
@@ -6130,7 +6140,11 @@ function bindUIEvents() {
         syncPayTypeUI(true);
         showToast("Transaksi dengan promo/diskon otomatis menggunakan Bayar Lunas (100%).");
       }
-      renderPaySummaryBox();
+      if (el.payMethodNotice) {
+    el.payMethodNotice.classList.add("hidden");
+    el.payMethodNotice.textContent = "";
+  }
+  renderPaySummaryBox();
     });
   }
   if (el.payMethodGrid) {
@@ -6148,7 +6162,11 @@ function bindUIEvents() {
           el.payMethodNotice.classList.remove("hidden");
         }
         showToast("QRIS sedang dalam proses aktivasi — sementara gunakan Virtual Account.");
-        renderPaySummaryBox();
+        if (el.payMethodNotice) {
+    el.payMethodNotice.classList.add("hidden");
+    el.payMethodNotice.textContent = "";
+  }
+  renderPaySummaryBox();
         return;
       }
       if (el.payMethodNotice) {
@@ -6159,7 +6177,11 @@ function bindUIEvents() {
       el.payMethodGrid.querySelectorAll(".pay-method-card").forEach((card) => {
         card.classList.toggle("is-active", card.dataset.payMethod === chosen);
       });
-      renderPaySummaryBox();
+      if (el.payMethodNotice) {
+    el.payMethodNotice.classList.add("hidden");
+    el.payMethodNotice.textContent = "";
+  }
+  renderPaySummaryBox();
     });
   }
   if (el.btnCartSuccessBookings) {
