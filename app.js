@@ -2197,11 +2197,7 @@ async function handleCreatePayment(ev) {
     el.payFormError.classList.remove("hidden");
   } finally {
     el.btnCreatePayment.disabled = false;
-    if (el.payMethodNotice) {
-    el.payMethodNotice.classList.add("hidden");
-    el.payMethodNotice.textContent = "";
-  }
-  renderPaySummaryBox();
+    renderPaySummaryBox();
   }
 }
 
@@ -6140,11 +6136,7 @@ function bindUIEvents() {
         syncPayTypeUI(true);
         showToast("Transaksi dengan promo/diskon otomatis menggunakan Bayar Lunas (100%).");
       }
-      if (el.payMethodNotice) {
-    el.payMethodNotice.classList.add("hidden");
-    el.payMethodNotice.textContent = "";
-  }
-  renderPaySummaryBox();
+      renderPaySummaryBox();
     });
   }
   if (el.payMethodGrid) {
@@ -6162,11 +6154,7 @@ function bindUIEvents() {
           el.payMethodNotice.classList.remove("hidden");
         }
         showToast("QRIS sedang dalam proses aktivasi — sementara gunakan Virtual Account.");
-        if (el.payMethodNotice) {
-    el.payMethodNotice.classList.add("hidden");
-    el.payMethodNotice.textContent = "";
-  }
-  renderPaySummaryBox();
+        renderPaySummaryBox();
         return;
       }
       if (el.payMethodNotice) {
@@ -6177,11 +6165,7 @@ function bindUIEvents() {
       el.payMethodGrid.querySelectorAll(".pay-method-card").forEach((card) => {
         card.classList.toggle("is-active", card.dataset.payMethod === chosen);
       });
-      if (el.payMethodNotice) {
-    el.payMethodNotice.classList.add("hidden");
-    el.payMethodNotice.textContent = "";
-  }
-  renderPaySummaryBox();
+      renderPaySummaryBox();
     });
   }
   if (el.btnCartSuccessBookings) {
