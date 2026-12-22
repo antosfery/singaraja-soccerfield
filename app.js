@@ -1,4 +1,4 @@
-import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261218a";
+import { APP_CONFIG, firebaseConfig, isFirebaseConfigured } from "./firebase-config.js?v=20261222a";
 
 const HARI_ID = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 const HARI_SHORT = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
@@ -1463,9 +1463,13 @@ function getHourlyRegulerRate(hourInt, dateStr = state.selectedDate) {
   return rates.evening;
 }
 
+function getConfiguredDpPercent() {
+  return Number(APP_CONFIG.pricing?.dpPercent || 25);
+}
+
 function calcSelectedPricing(hoursArr, dateStr = state.selectedDate) {
   const total = hoursArr.reduce((sum, h) => sum + getHourlyRegulerRate(h, dateStr), 0);
-  const dpPct = (APP_CONFIG.pricing && APP_CONFIG.pricing.dpPercent) || 50;
+  const dpPct = getConfiguredDpPercent();
   const dp = Math.round((total * dpPct) / 100);
   return { total, dp, remaining: total - dp, dpPct };
 }
@@ -1651,9 +1655,10 @@ function renderCartModalBody() {
   el.btnConfirmSpecialBook.classList.toggle("hidden", !isSpec);
   el.btnConfirmOnlineDp.classList.toggle("hidden", !showOnlinePay || isSpec);
   if (el.btnConfirmOnlineDp) {
+    const dpPct = getConfiguredDpPercent();
     el.btnConfirmOnlineDp.textContent = promoCalc.discountAmount > 0
       ? `💳 Bayar Lunas Online (${formatRp(promoCalc.finalTotal)})`
-      : "💳 Bayar Online (DP 50% / Lunas)";
+      : `💳 Bayar Online (DP ${dpPct}% / Lunas)`;
   }
   el.btnConfirmWaBook.textContent = isSpec
     ? "💬 Atau Booking via WhatsApp"
@@ -1784,7 +1789,7 @@ function getSelectedPaymentMethod() {
 function getSelectedPaymentType(hasDiscount = false) {
   if (hasDiscount) return "full";
   const checked = el.payTypeGrid?.querySelector('input[name="payType"]:checked');
-  return checked?.value === "full" ? "full" : "dp50";
+  return checked?.value === "full" ? "full" : `dp${getConfiguredDpPercent()}`;
 }
 
 function calcAdminFeeClient(payAmount, method = "va") {
@@ -1817,9 +1822,10 @@ function formatSlotsCompact(slots) {
 
 function syncPayTypeUI(hasDiscount) {
   if (!el.payTypeGrid) return;
-  const dpCard = el.payTypeGrid.querySelector('[data-pay-type="dp50"]');
+  const dpPct = getConfiguredDpPercent();
+  const dpKey = `dp${dpPct}`;
+  const dpCard = el.payTypeGrid.querySelector(`[data-pay-type="${dpKey}"]`) || el.payTypeGrid.querySelector('[data-pay-type^="dp"]');
   const fullCard = el.payTypeGrid.querySelector('[data-pay-type="full"]');
-  const dpRadio = el.payTypeGrid.querySelector('input[name="payType"][value="dp50"]');
   const fullRadio = el.payTypeGrid.querySelector('input[name="payType"][value="full"]');
 
   if (hasDiscount) {
@@ -1836,7 +1842,7 @@ function syncPayTypeUI(hasDiscount) {
   } else {
     if (dpCard) dpCard.classList.remove("is-soon");
     const chosen = getSelectedPaymentType(false);
-    if (dpCard) dpCard.classList.toggle("is-active", chosen === "dp50");
+    if (dpCard) dpCard.classList.toggle("is-active", chosen !== "full");
     if (fullCard) fullCard.classList.toggle("is-active", chosen === "full");
     if (el.payTypeNotice) {
       el.payTypeNotice.classList.add("hidden");
@@ -1854,15 +1860,16 @@ function renderPaySummaryBox() {
   const finalTotal = promoCalc.finalTotal;
 
   syncPayTypeUI(hasDiscount);
+  const dpPct = getConfiguredDpPercent();
   const payType = getSelectedPaymentType(hasDiscount);
-  const payAmount = payType === "full" ? finalTotal : Math.round(finalTotal * ((APP_CONFIG.pricing?.dpPercent || 50) / 100));
+  const payAmount = payType === "full" ? finalTotal : Math.round((finalTotal * dpPct) / 100);
   const remaining = Math.max(0, finalTotal - payAmount);
   const method = getSelectedPaymentMethod();
   const adminFee = calcAdminFeeClient(payAmount, method);
   const gross = payAmount + adminFee;
   const methodText = method === "qris" ? "QRIS" : "Virtual Account (Flat)";
   const feeDisplay = adminFee > 0 ? formatRp(adminFee) : "Rp 0 (GRATIS)";
-  const typeRowLabel = payType === "full" ? "Bayar Lunas (100%)" : "DP 50% Lapangan";
+  const typeRowLabel = payType === "full" ? "Bayar Lunas (100%)" : `DP ${dpPct}% Lapangan`;
 
   const promoRows = hasDiscount
     ? `
@@ -1882,7 +1889,7 @@ function renderPaySummaryBox() {
   `;
 
   if (el.btnCreatePayment) {
-    const modePrefix = payType === "full" ? "Bayar Lunas" : "Bayar DP 50%";
+    const modePrefix = payType === "full" ? "Bayar Lunas" : `Bayar DP ${dpPct}%`;
     el.btnCreatePayment.textContent = method === "qris"
       ? `${modePrefix} ${formatRp(gross)} via QRIS ↗`
       : `${modePrefix} ${formatRp(gross)} via Virtual Account ↗`;
@@ -1981,25 +1988,26 @@ function showPaymentSuccessView(order) {
   const jadwalSummary = formatSlotsCompact(slots);
   const methodLabel = order.payment_method === "qris" ? "DOKU QRIS" : "DOKU Virtual Account";
   const isFull = order.payment_type === "full" || Number(order.remaining_amount || 0) === 0;
+  const dpPct = Number(order.dp_percent || (order.payment_type === "dp50" ? 50 : getConfiguredDpPercent()));
   const paidAmt = order.pay_amount ?? order.dp_amount ?? 0;
 
   if (el.paySuccessTitle) {
-    el.paySuccessTitle.textContent = isFull ? "Pembayaran Lunas 100% Berhasil!" : "Pembayaran DP 50% Berhasil!";
+    el.paySuccessTitle.textContent = isFull ? "Pembayaran Lunas 100% Berhasil!" : `Pembayaran DP ${dpPct}% Berhasil!`;
   }
 
   el.payReceiptDetails.innerHTML = `
     <div><strong>Order ID:</strong> ${escapeHtml(order.order_id)}</div>
-    <div><strong>Status:</strong> ${isFull ? "LUNAS 100%" : "DP 50% Lunas"} (${escapeHtml(methodLabel)})</div>
+    <div><strong>Status:</strong> ${isFull ? "LUNAS 100%" : `DP ${dpPct}% Lunas`} (${escapeHtml(methodLabel)})</div>
     <div><strong>Nama:</strong> ${escapeHtml(order.nama || "-")}</div>
     <div><strong>No HP:</strong> ${escapeHtml(order.no_hp || "-")}</div>
     <div><strong>Jadwal:</strong> ${escapeHtml(jadwalSummary)}</div>
     ${order.promo_label ? `<div><strong>Promo:</strong> ${escapeHtml(order.promo_label)}${order.discount_amount ? ` (-${formatRp(order.discount_amount)})` : ""}</div>` : ""}
-    <div><strong>${isFull ? "Total Lunas:" : "DP 50% Lunas:"}</strong> ${formatRp(paidAmt)}${order.admin_fee ? ` (+ Admin ${formatRp(order.admin_fee)})` : ""}</div>
+    <div><strong>${isFull ? "Total Lunas:" : `DP ${dpPct}% Lunas:`}</strong> ${formatRp(paidAmt)}${order.admin_fee ? ` (+ Admin ${formatRp(order.admin_fee)})` : ""}</div>
     <div><strong>Sisa di Lokasi:</strong> ${isFull ? "Rp 0 (Lunas)" : formatRp(order.remaining_amount)}</div>
   `;
 
   const waMsg =
-    `Halo Admin ${APP_CONFIG.arenaName}, saya sudah bayar ${isFull ? "LUNAS 100%" : "DP 50%"} online via ${methodLabel}:\n` +
+    `Halo Admin ${APP_CONFIG.arenaName}, saya sudah bayar ${isFull ? "LUNAS 100%" : `DP ${dpPct}%`} online via ${methodLabel}:\n` +
     `- Order ID: ${order.order_id}\n` +
     `- Nama: ${order.nama || "-"}\n` +
     `- No HP: ${order.no_hp || "-"}\n` +
@@ -2054,8 +2062,9 @@ async function handleCreatePayment(ev) {
   const promoCalc = computeAppliedPromo(subtotal);
   const hasDiscount = promoCalc.discountAmount > 0;
   const finalTotal = promoCalc.finalTotal;
+  const dpPct = getConfiguredDpPercent();
   const paymentType = getSelectedPaymentType(hasDiscount);
-  const payAmount = paymentType === "full" ? finalTotal : Math.round(finalTotal * ((APP_CONFIG.pricing?.dpPercent || 50) / 100));
+  const payAmount = paymentType === "full" ? finalTotal : Math.round((finalTotal * dpPct) / 100);
   const remaining = Math.max(0, finalTotal - payAmount);
   const adminFee = calcAdminFeeClient(payAmount, paymentMethod);
   const gross = payAmount + adminFee;
@@ -2108,6 +2117,7 @@ async function handleCreatePayment(ev) {
         status: "pending",
         payment_method: paymentMethod,
         payment_type: paymentType,
+        dp_percent: paymentType === "full" ? 100 : dpPct,
         date: slots[0].date,
         hours: slots.map((s) => s.hour),
         slots,
@@ -2132,7 +2142,8 @@ async function handleCreatePayment(ev) {
 
     state.activePaymentOrder = order;
     const methodLabel = order.payment_method === "qris" ? "QRIS" : "Virtual Account";
-    const typeLabel = order.payment_type === "full" ? "Bayar Lunas" : "DP 50%";
+    const orderDpPct = Number(order.dp_percent || (order.payment_type === "dp50" ? 50 : dpPct));
+    const typeLabel = order.payment_type === "full" ? "Bayar Lunas" : `DP ${orderDpPct}%`;
     const paidNominal = order.pay_amount ?? order.dp_amount ?? payAmount;
     const feeVal = Number(order.admin_fee || 0);
     const feePart = feeVal > 0 ? ` + Admin ${formatRp(feeVal)}` : " • Gratis Admin";
@@ -2290,7 +2301,7 @@ function handleSimulateSandboxPaid() {
       public_label: "Booked",
       nama_booking: order.nama,
       no_wa: order.no_hp,
-      keterangan: `Simulasi DP 50% DOKU (${formatRp(order.dp_amount)}) | Order ${order.order_id}`,
+      keterangan: `Simulasi DP ${Number(order.dp_percent || getConfiguredDpPercent())}% DOKU (${formatRp(order.dp_amount)}) | Order ${order.order_id}`,
       gosport_status: "pending_gosport",
       updated_at: nowIso
     });
@@ -3387,10 +3398,12 @@ function normalizeManualRow(c) {
     payCategory = "lunas";
     payClass = "up-pay-lunas";
     payLabel = isDoku ? "✅ LUNAS (DOKU)" : "✅ LUNAS";
-  } else if (payType === "dp50" || /\bdp\b|sudah dp|dp 50%/i.test(ket)) {
+  } else if (payType.startsWith("dp") || /\bdp\b|sudah dp|dp \d+%/i.test(ket)) {
+    const dpPctMatch = ket.match(/dp\s*(\d+)%/i);
+    const dpPct = Number(c.dp_percent || (dpPctMatch ? dpPctMatch[1] : (payType === "dp50" ? 50 : getConfiguredDpPercent())));
     payCategory = "dp";
     payClass = "up-pay-dp";
-    payLabel = isDoku ? "🟡 DP 50% (DOKU)" : "🟡 Sudah DP";
+    payLabel = isDoku ? `🟡 DP ${dpPct}% (DOKU)` : "🟡 Sudah DP";
   } else if (isClub) {
     payCategory = "special";
     payClass = "up-pay-special";
@@ -3580,10 +3593,11 @@ async function loadAdminHistoryRows(days = 14, forceRefresh = false) {
         payCategory = "pending";
         payClass = "up-pay-pending";
         payLabel = "⏳ Belum Dibayar";
-      } else if (String(o.payment_type || "") === "dp50") {
+      } else if (String(o.payment_type || "").startsWith("dp")) {
+        const dpPct = Number(o.dp_percent || (o.payment_type === "dp50" ? 50 : getConfiguredDpPercent()));
         payCategory = "dp";
         payClass = "up-pay-dp";
-        payLabel = "🟡 DP 50% (DOKU)";
+        payLabel = `🟡 DP ${dpPct}% (DOKU)`;
       }
 
       const paidAmt = Number(o.pay_amount || 0);

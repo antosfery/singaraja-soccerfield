@@ -6,6 +6,7 @@ const {
   buildDokuPostHeaders,
   calculateAdminFee,
   calculateSlotsPricing,
+  DEFAULT_DP_PERCENT,
   setCors,
   pad2
 } = require("./_lib/firebase");
@@ -145,7 +146,7 @@ module.exports = async function handler(req, res) {
     const nama = String(body.nama || "").trim();
     const noHp = String(body.no_hp || "").replace(/[^\d+]/g, "").trim();
     const paymentMethod = String(body.payment_method || "va").toLowerCase() === "qris" ? "qris" : "va";
-    const requestedType = String(body.payment_type || "dp50").toLowerCase() === "full" ? "full" : "dp50";
+    const requestedType = String(body.payment_type || `dp${DEFAULT_DP_PERCENT}`).toLowerCase() === "full" ? "full" : `dp${DEFAULT_DP_PERCENT}`;
 
     // Dukung multi-tanggal `slots: [{ date, hour }]` maupun format lama `{ date, hours: [...] }`
     let rawSlots = [];
@@ -196,7 +197,8 @@ module.exports = async function handler(req, res) {
 
     // ATURAN: Jika memakai diskon/potongan harga -> WAJIB otomatis Bayar Lunas 100%!
     const paymentType = promo.discountAmount > 0 ? "full" : requestedType;
-    const payAmount = paymentType === "full" ? finalTotalAmount : Math.round(finalTotalAmount * 0.5);
+    const dpPercent = paymentType === "full" ? 100 : DEFAULT_DP_PERCENT;
+    const payAmount = paymentType === "full" ? finalTotalAmount : Math.round((finalTotalAmount * dpPercent) / 100);
     const remainingAmount = Math.max(0, finalTotalAmount - payAmount);
 
     if (payAmount < 1000) {
@@ -312,7 +314,7 @@ function sanitizeDokuText(raw, maxLen = 95) {
     // 2) Buat transaksi di DOKU Checkout API v1 (POST /checkout/v1/payment)
     const siteOrigin = (process.env.PUBLIC_SITE_URL || "https://singarajasoccerfield.my.id").replace(/\/+$/, "");
     const methodLabel = paymentMethod === "qris" ? "QRIS" : "Virtual Account";
-    const typeLabel = paymentType === "full" ? "Bayar Lunas" : "DP 50%";
+    const typeLabel = paymentType === "full" ? "Bayar Lunas" : `DP ${dpPercent}%`;
     const slotSummary = slots.map((s) => `${s.date} ${s.time}`).join(", ").slice(0, 58);
     const promoShort = promo.voucherCode ? ` - Promo ${promo.voucherCode}` : (promo.loyaltyPhone ? " - Kartu Stempel" : "");
     const dokuPhone = normalizePhoneForDoku(noHp);
@@ -321,7 +323,7 @@ function sanitizeDokuText(raw, maxLen = 95) {
     const buildPayload = (includeMethodFilter) => {
       const lineItems = [
         {
-          id: `${paymentType === "full" ? "LUNAS" : "DP50"}-${firstSlot.date}`,
+          id: `${paymentType === "full" ? "LUNAS" : `DP${dpPercent}`}-${firstSlot.date}`,
           name: sanitizeDokuText(`${typeLabel} Mini Soccer (${slotSummary})${promoShort}`, 95),
           quantity: 1,
           price: payAmount
@@ -407,6 +409,7 @@ function sanitizeDokuText(raw, maxLen = 95) {
       status: "pending",
       payment_method: paymentMethod,
       payment_type: paymentType,
+      dp_percent: dpPercent,
       date: firstSlot.date,
       hours: slots.map((s) => s.hour),
       slots,
@@ -437,6 +440,7 @@ function sanitizeDokuText(raw, maxLen = 95) {
       status: "pending",
       payment_method: paymentMethod,
       payment_type: paymentType,
+      dp_percent: dpPercent,
       date: firstSlot.date,
       hours: slots.map((s) => s.hour),
       slots,

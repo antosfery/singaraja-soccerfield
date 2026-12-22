@@ -342,7 +342,8 @@ module.exports = async function handler(req, res) {
             dokuOrders.push({
               order_id: doc.id,
               status: o.status || "",
-              payment_type: o.payment_type || "dp50",
+              payment_type: o.payment_type || "dp25",
+              dp_percent: o.dp_percent || (o.payment_type === "dp50" ? 50 : 25),
               payment_method: o.payment_method || "va",
               doku_channel: o.doku_channel || "",
               nama: o.nama || "",

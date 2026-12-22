@@ -205,18 +205,20 @@ function getHourlyRate(hourInt, dateStr) {
   return weekend ? 850000 : 800000;
 }
 
-function calculateBookingPricing(hours, dateStr) {
+const DEFAULT_DP_PERCENT = 25;
+
+function calculateBookingPricing(hours, dateStr, dpPercent = DEFAULT_DP_PERCENT) {
   const totalAmount = hours.reduce((sum, h) => sum + getHourlyRate(Number(h), dateStr), 0);
-  const dpAmount = Math.round(totalAmount * 0.5);
+  const dpAmount = Math.round((totalAmount * dpPercent) / 100);
   const remainingAmount = totalAmount - dpAmount;
-  return { totalAmount, dpAmount, remainingAmount };
+  return { totalAmount, dpAmount, remainingAmount, dpPercent };
 }
 
-function calculateSlotsPricing(slots) {
+function calculateSlotsPricing(slots, dpPercent = DEFAULT_DP_PERCENT) {
   const totalAmount = slots.reduce((sum, s) => sum + getHourlyRate(Number(s.hour), s.date), 0);
-  const dpAmount = Math.round(totalAmount * 0.5);
+  const dpAmount = Math.round((totalAmount * dpPercent) / 100);
   const remainingAmount = totalAmount - dpAmount;
-  return { totalAmount, dpAmount, remainingAmount };
+  return { totalAmount, dpAmount, remainingAmount, dpPercent };
 }
 
 function setCors(res) {
@@ -264,6 +266,7 @@ async function finalizeOrderPaid(db, orderId, orderData, gatewayPayload = {}) {
     (orderData.payment_method === "qris" ? "DOKU QRIS" : "DOKU Virtual Account");
 
   const isFull = orderData.payment_type === "full" || Number(orderData.remaining_amount || 0) === 0;
+  const dpPct = Number(orderData.dp_percent || (orderData.payment_type === "dp50" ? 50 : DEFAULT_DP_PERCENT));
   const payAmt = Number(orderData.pay_amount ?? orderData.dp_amount ?? 0);
   const remAmt = Number(orderData.remaining_amount || 0);
   const promoNote = orderData.promo_label
@@ -271,7 +274,7 @@ async function finalizeOrderPaid(db, orderId, orderData, gatewayPayload = {}) {
     : "";
   const ketText = isFull
     ? `LUNAS ${channelLabel} (${formatRp(payAmt)})${promoNote} | Order ${orderId}`
-    : `DP 50% ${channelLabel} (${formatRp(payAmt)}) | Sisa ${formatRp(remAmt)}${promoNote} | Order ${orderId}`;
+    : `DP ${dpPct}% ${channelLabel} (${formatRp(payAmt)}) | Sisa ${formatRp(remAmt)}${promoNote} | Order ${orderId}`;
 
   slots.forEach((s, idx) => {
     const hSnap = holdSnaps[idx];
@@ -298,7 +301,8 @@ async function finalizeOrderPaid(db, orderId, orderData, gatewayPayload = {}) {
         gosport_row_key: hData.gosport_row_key || ""
       } : {}),
       payment_status: isFull ? "full_paid" : "dp_paid",
-      payment_type: isFull ? "full" : "dp50",
+      payment_type: isFull ? "full" : (orderData.payment_type || `dp${DEFAULT_DP_PERCENT}`),
+      dp_percent: isFull ? 100 : dpPct,
       payment_gateway: "doku",
       payment_channel: channelLabel,
       payment_order_id: orderId,
@@ -397,6 +401,7 @@ module.exports = {
   setCors,
   pad2,
   formatRp,
+  DEFAULT_DP_PERCENT,
   finalizeOrderPaid,
   releaseOrderHolds,
   rebuildManualBundle

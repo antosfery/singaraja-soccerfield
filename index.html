@@ -287,7 +287,7 @@
         <div class="strip-item">
           <span class="icon-disc">🛡️</span>
           <div>
-            <strong>DP 50% / Lunas</strong>
+            <strong>DP 25% / Lunas</strong>
             <span>Konfirmasi instan via WhatsApp Admin</span>
           </div>
         </div>
@@ -992,7 +992,7 @@
             ⚡ Konfirmasi &amp; Kunci Jadwal (Tanpa DP)
           </button>
           <button id="btnConfirmOnlineDp" class="btn btn-pay-dp btn-block hidden" type="button">
-            💳 Bayar Online (DP 50% / Lunas)
+            💳 Bayar Online (DP 25% / Lunas)
           </button>
           <button id="btnConfirmWaBook" class="btn btn-wa btn-block" type="button">
             💬 Konfirmasi &amp; Booking via WhatsApp
@@ -1039,7 +1039,7 @@
     </figure>
   </div>
 
-  <!-- Modal Booking & Pembayaran DP 50% (DOKU Checkout: Virtual Account Utama + QRIS) -->
+  <!-- Modal Booking & Pembayaran DP 25% / Lunas (DOKU Checkout: QRIS & Virtual Account) -->
   <div id="paymentModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="paymentModalTitle">
     <div class="modal-card">
       <div class="modal-header">
@@ -1047,18 +1047,18 @@
         <button class="btn-icon" id="btnClosePaymentModal" type="button" aria-label="Tutup">✕</button>
       </div>
 
-      <!-- STEP 1: Form Simpel (Jenis Bayar DP 50% / Lunas + Metode VA/QRIS + Nama & No HP) -->
+      <!-- STEP 1: Form Simpel (Jenis Bayar DP 25% / Lunas + Metode QRIS/VA + Nama & No HP) -->
       <form id="paymentStepForm" class="modal-body">
         <div class="form-row">
           <span class="field-label">Pilih Jenis Pembayaran *</span>
           <div class="pay-method-grid" id="payTypeGrid">
-            <label class="pay-method-card is-active" data-pay-type="dp50">
-              <input type="radio" name="payType" value="dp50" checked />
+            <label class="pay-method-card is-active" data-pay-type="dp25">
+              <input type="radio" name="payType" value="dp25" checked />
               <div class="pay-method-head">
-                <strong>💸 DP 50%</strong>
-                <span class="pay-method-badge badge-alt">Fleksibel</span>
+                <strong>💸 DP 25%</strong>
+                <span class="pay-method-badge badge-alt">Ringan</span>
               </div>
-              <span class="pay-method-sub">Bayar 50% sekarang, sisa 50% di lapangan</span>
+              <span class="pay-method-sub">Bayar 25% sekarang, sisa 75% di lapangan</span>
             </label>
             <label class="pay-method-card" data-pay-type="full">
               <input type="radio" name="payType" value="full" />
@@ -1129,7 +1129,7 @@
         <div class="qris-amount-card">
           <div class="qris-order-id" id="payOrderId">Order: -</div>
           <div class="qris-nominal" id="payDpNominal">Rp 0</div>
-          <div class="qris-sub" id="payOrderDetail">Menunggu pembayaran DP 50% melalui DOKU</div>
+          <div class="qris-sub" id="payOrderDetail">Menunggu pembayaran DP 25% melalui DOKU</div>
         </div>
 
         <div id="dokuLaunchBox" class="doku-launch-box hidden">
@@ -1138,7 +1138,7 @@
         </div>
 
         <div id="payQrBox" class="qris-box hidden">
-          <img id="payQrImage" class="qris-img" src="" alt="QRIS Pembayaran DP 50% Singaraja Soccerfield" />
+          <img id="payQrImage" class="qris-img" src="" alt="QRIS Pembayaran Booking Singaraja Soccerfield" />
         </div>
 
         <div id="paySandboxTools" class="sandbox-box hidden">
@@ -1983,6 +1983,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261218b"></script>
+  <script type="module" src="./app.js?v=20261222a"></script>
 </body>
 </html>
