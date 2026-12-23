@@ -1410,7 +1410,7 @@ function renderSlotsForSelectedDay() {
             <div class="slot-actions">
               <div class="slot-actions-left">
                 ${man.no_wa ? `<a class="wa-link" href="${waUrl}" target="_blank" rel="noopener" onclick="event.stopPropagation()">💬 Chat WA</a>` : ""}
-                <button type="button" class="slot-inv-btn" data-action="admin-invoice" data-source="manual" data-hour="${h}" onclick="event.stopPropagation()">🧾 Invoice</button>
+                <button type="button" class="slot-inv-btn" data-action="admin-invoice" data-source="manual" data-hour="${h}">🧾 Invoice</button>
               </div>
               <span class="muted">${isAdmin ? "✏️ Edit / Buka" : "🔒 Mode Kasir"}</span>
             </div>
