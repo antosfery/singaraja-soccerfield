@@ -85,7 +85,12 @@ const state = {
   adminUpTab: "upcoming", // "upcoming" | "history"
   adminUpFilter: "all",
   adminUpSearch: "",
-  adminHistoryCache: null
+  adminHistoryCache: null,
+  adminUpShownRows: [],
+  invoiceLogoImg: null,
+  invoiceRows: [],
+  invoiceMergeCandidates: [],
+  invoiceSelectedMergeKeys: new Set()
 };
 
 const el = {
@@ -460,6 +465,32 @@ const el = {
   adminUpcomingFilters: document.getElementById("adminUpcomingFilters"),
   adminUpcomingStatusBar: document.getElementById("adminUpcomingStatusBar"),
   adminUpcomingTableBody: document.getElementById("adminUpcomingTableBody"),
+  btnOpenBlankInvoice: document.getElementById("btnOpenBlankInvoice"),
+  adminInvoiceModal: document.getElementById("adminInvoiceModal"),
+  btnCloseInvoiceModal: document.getElementById("btnCloseInvoiceModal"),
+  invNumber: document.getElementById("invNumber"),
+  invStatus: document.getElementById("invStatus"),
+  invRecipient: document.getElementById("invRecipient"),
+  invPhone: document.getElementById("invPhone"),
+  invTxDate: document.getElementById("invTxDate"),
+  invMethod: document.getElementById("invMethod"),
+  invMergeBox: document.getElementById("invMergeBox"),
+  invMergeList: document.getElementById("invMergeList"),
+  btnInvAddRow: document.getElementById("btnInvAddRow"),
+  invRowsContainer: document.getElementById("invRowsContainer"),
+  invExtraFee: document.getElementById("invExtraFee"),
+  invDpAmount: document.getElementById("invDpAmount"),
+  invServiceFee: document.getElementById("invServiceFee"),
+  invNote: document.getElementById("invNote"),
+  invTerms: document.getElementById("invTerms"),
+  invVenuePhone: document.getElementById("invVenuePhone"),
+  invVenueEmail: document.getElementById("invVenueEmail"),
+  invVenueAddr: document.getElementById("invVenueAddr"),
+  invPreviewCanvas: document.getElementById("invPreviewCanvas"),
+  btnInvDownloadPdf: document.getElementById("btnInvDownloadPdf"),
+  btnInvDownloadPng: document.getElementById("btnInvDownloadPng"),
+  btnInvSharePdf: document.getElementById("btnInvSharePdf"),
+  btnInvSendWa: document.getElementById("btnInvSendWa"),
   toast: document.getElementById("toast")
 };
 
@@ -1349,7 +1380,10 @@ function renderSlotsForSelectedDay() {
               ${isPendingPay ? `<span>Auto-lepas otomatis jika 15 menit tidak dibayar di GoSport</span>` : ""}
             </div>
             <div class="slot-actions">
-              ${up.handphone ? `<a class="wa-link" href="${waUrl}" target="_blank" rel="noopener">💬 Chat WA</a>` : `<span></span>`}
+              <div class="slot-actions-left">
+                ${up.handphone ? `<a class="wa-link" href="${waUrl}" target="_blank" rel="noopener">💬 Chat WA</a>` : ""}
+                <button type="button" class="slot-inv-btn" data-action="admin-invoice" data-source="upcoming" data-hour="${h}">🧾 Invoice</button>
+              </div>
               <span class="muted">${isPendingPay ? "⏳ Pending GoSport" : "🔒 GoSport Live"}</span>
             </div>
           </div>
@@ -1374,7 +1408,10 @@ function renderSlotsForSelectedDay() {
               ${man.keterangan ? `<span>Ket: <strong>${escapeHtml(man.keterangan)}</strong></span>` : ""}
             </div>
             <div class="slot-actions">
-              ${man.no_wa ? `<a class="wa-link" href="${waUrl}" target="_blank" rel="noopener" onclick="event.stopPropagation()">💬 Chat WA</a>` : `<span></span>`}
+              <div class="slot-actions-left">
+                ${man.no_wa ? `<a class="wa-link" href="${waUrl}" target="_blank" rel="noopener" onclick="event.stopPropagation()">💬 Chat WA</a>` : ""}
+                <button type="button" class="slot-inv-btn" data-action="admin-invoice" data-source="manual" data-hour="${h}" onclick="event.stopPropagation()">🧾 Invoice</button>
+              </div>
               <span class="muted">${isAdmin ? "✏️ Edit / Buka" : "🔒 Mode Kasir"}</span>
             </div>
           </div>
@@ -3728,7 +3765,8 @@ function renderAdminUpcomingTable() {
 
   const maxShow = 250;
   const shown = filtered.slice(0, maxShow);
-  el.adminUpcomingTableBody.innerHTML = shown.map((r) => {
+  state.adminUpShownRows = shown;
+  el.adminUpcomingTableBody.innerHTML = shown.map((r, idx) => {
     const isTodayRow = r.date === todayStr;
     const isPassedToday = !isHistory && isTodayRow && r.hour < nowHour;
     const dayTag = isTodayRow
@@ -3737,6 +3775,10 @@ function renderAdminUpcomingTable() {
 
     const waBtn = r.phone
       ? `<a class="up-mini-btn is-wa" href="${buildWaUrl(r.phone, `Halo ${r.name}, konfirmasi jadwal Singaraja Soccerfield tanggal ${formatDateLong(r.date)} jam ${formatHourRange(r.hour)} WITA.`)}" target="_blank" rel="noopener">💬 WA</a>`
+      : "";
+
+    const invBtn = r.payCategory !== "cancelled"
+      ? `<button type="button" class="up-mini-btn" data-up-invoice="${idx}">🧾 Invoice</button>`
       : "";
 
     const editBtn = (r.editableManual && Boolean(state.adminUser))
@@ -3765,6 +3807,7 @@ function renderAdminUpcomingTable() {
         <td>
           <div class="up-actions-cell">
             ${waBtn}
+            ${invBtn}
             <button type="button" class="up-mini-btn" data-up-jump="${escapeHtml(r.date)}">📅 Lihat</button>
             ${editBtn}
           </div>
@@ -3819,6 +3862,823 @@ function openAdminUpcomingModal() {
 
 function closeAdminUpcomingModal() {
   if (el.adminUpcomingModal) el.adminUpcomingModal.classList.add("hidden");
+}
+
+// ============================================================================
+// ADMIN & KASIR: GENERATOR INVOICE PDF + PENGIRIM WHATSAPP (#INV STYLE)
+// ============================================================================
+
+const INV_SEQ_KEY = "ssf_last_invoice_seq_v1";
+
+function getNextInvoiceNumber() {
+  let seq = 212;
+  try {
+    const raw = parseInt(localStorage.getItem(INV_SEQ_KEY) || "212", 10);
+    if (Number.isFinite(raw) && raw >= 1) seq = raw;
+  } catch {}
+  const next = seq + 1;
+  return `INV-${String(next).padStart(4, "0")}`;
+}
+
+function commitInvoiceNumberUsed(invNumStr) {
+  const m = String(invNumStr || "").match(/(\d+)/);
+  if (!m) return;
+  try {
+    localStorage.setItem(INV_SEQ_KEY, String(parseInt(m[1], 10)));
+  } catch {}
+}
+
+function formatDateDmy(isoStr) {
+  const m = String(isoStr || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return String(isoStr || "");
+  return `${m[3]}-${m[2]}-${m[1]}`;
+}
+
+function formatPlainThousand(num) {
+  return Number(num || 0).toLocaleString("id-ID");
+}
+
+function formatHourDotRange(startH, endHPlus1) {
+  const endStr = endHPlus1 === 24 ? "24.00" : `${pad2(endHPlus1)}.00`;
+  return `${pad2(startH)}.00-${endStr}`;
+}
+
+function ensureInvoiceLogoLoaded() {
+  if (state.invoiceLogoImg) return;
+  const img = new Image();
+  img.onload = () => {
+    state.invoiceLogoImg = img;
+    if (el.adminInvoiceModal && !el.adminInvoiceModal.classList.contains("hidden")) {
+      renderInvoiceCanvas();
+    }
+  };
+  img.src = "./assets/logo-transparent.png?v=20261214l";
+}
+
+function collectAllStaffSlotsForInvoice() {
+  const bySlot = new Map();
+
+  for (const [sid, up] of state.upcomingMap.entries()) {
+    if (!up || !up.date) continue;
+    const hr = parseHourFromTime(up.time, up.hour);
+    const name = String(up.fullname || "Pelanggan GoSport").trim();
+    const phone = String(up.handphone || "").trim();
+    const price = Number(up.price || 0) || getHourlyRegulerRate(hr, up.date);
+    const stLower = String(up.status || "").toLowerCase();
+    const isDp = Number(up.repayment || 0) > 0 || (Number(up.dp || 0) > 0 && /dp/i.test(stLower));
+    const isPending = Number(up.status_code) === 1 || /menunggu|pending/i.test(stLower);
+    bySlot.set(sid, {
+      slot_id: sid,
+      date: up.date,
+      hour: hr,
+      name,
+      phone,
+      phoneDigits: normalizePhoneDigits(phone),
+      price,
+      dpAmt: isDp ? Number(up.dp || 0) : 0,
+      status: isPending ? "BELUM LUNAS" : (isDp ? "SUDAH DP" : "LUNAS"),
+      method: "GOSPORT",
+      note: "Sewa Lapangan Mini Soccer",
+      groupKey: `gs|${up.date}|${normalizePhoneDigits(phone) || name.toLowerCase()}|${up.booking_code || ""}`
+    });
+  }
+
+  for (const [sid, man] of state.manualMap.entries()) {
+    if (!man || !man.date || bySlot.has(sid)) continue;
+    const hr = parseHourFromTime(man.time, man.hour);
+    const name = String(man.nama_booking || "Pelanggan").trim();
+    const phone = String(man.no_wa || "").trim();
+    const ket = String(man.keterangan || "").trim();
+    const payType = String(man.payment_type || "").toLowerCase();
+    const src = String(man.source || "").toLowerCase();
+    const isDoku = src.includes("doku") || Boolean(man.payment_order_id) || /doku/i.test(ket);
+    const rate = getHourlyRegulerRate(hr, man.date);
+    const tot = Number(man.total_amount || 0);
+    const price = tot > 0 && !man.payment_order_id ? tot : rate;
+
+    let status = "BELUM LUNAS";
+    if (payType === "full" || /lunas|bayar penuh|100%/i.test(ket)) status = "LUNAS";
+    else if (payType === "dp25") status = "DP 25%";
+    else if (payType === "dp50") status = "DP 50%";
+    else if (/\bdp\b|sudah dp/i.test(ket)) status = "SUDAH DP";
+
+    const method = isDoku
+      ? String(man.payment_channel || "DOKU").toUpperCase()
+      : (/bca/i.test(ket) ? "TRF BCA" : (/bri/i.test(ket) ? "TRF BRI" : (/qris/i.test(ket) ? "QRIS" : "TRF BCA")));
+
+    bySlot.set(sid, {
+      slot_id: sid,
+      date: man.date,
+      hour: hr,
+      name,
+      phone,
+      phoneDigits: normalizePhoneDigits(phone),
+      price,
+      dpAmt: status !== "LUNAS" ? Number(man.pay_amount || man.dp_amount || 0) : 0,
+      orderId: String(man.payment_order_id || "").trim(),
+      status,
+      method,
+      note: ket && !/^doku|order/i.test(ket) ? ket : "Sewa Lapangan Mini Soccer",
+      groupKey: `mn|${man.date}|${man.payment_order_id || normalizePhoneDigits(phone) || name.toLowerCase()}`
+    });
+  }
+
+  // Kelompokkan jam berurutan di tanggal & penyewa sama agar 16:00 & 17:00 otomatis jadi "16.00-18.00"!
+  const allSlots = [...bySlot.values()].sort((a, b) => a.date.localeCompare(b.date) || a.hour - b.hour);
+  const grouped = [];
+  for (const s of allSlots) {
+    const prev = grouped[grouped.length - 1];
+    const samePerson = prev && (
+      (s.phoneDigits && prev.phoneDigits && s.phoneDigits === prev.phoneDigits) ||
+      (s.name.toLowerCase() === prev.name.toLowerCase())
+    );
+    if (prev && prev.date === s.date && prev.endHour === s.hour && samePerson && prev.orderId === s.orderId) {
+      prev.endHour = s.hour + 1;
+      prev.price += s.price;
+      prev.slotIds.push(s.slot_id);
+      if (s.dpAmt > prev.dpAmt && !prev.orderId) prev.dpAmt += s.dpAmt;
+    } else {
+      grouped.push({
+        key: `${s.date}_${pad2(s.hour)}`,
+        date: s.date,
+        startHour: s.hour,
+        endHour: s.hour + 1,
+        slotIds: [s.slot_id],
+        name: s.name,
+        phone: s.phone,
+        phoneDigits: s.phoneDigits,
+        orderId: s.orderId || "",
+        price: s.price,
+        dpAmt: s.dpAmt,
+        status: s.status,
+        method: s.method,
+        note: s.note
+      });
+    }
+  }
+  return grouped;
+}
+
+function renderInvoiceMergeBox() {
+  if (!el.invMergeBox || !el.invMergeList) return;
+  const cands = state.invoiceMergeCandidates || [];
+  if (cands.length <= 1) {
+    el.invMergeBox.classList.add("hidden");
+    el.invMergeList.innerHTML = "";
+    return;
+  }
+  el.invMergeBox.classList.remove("hidden");
+  el.invMergeList.innerHTML = cands.map((g) => {
+    const checked = state.invoiceSelectedMergeKeys.has(g.key) ? "checked" : "";
+    const jamStr = formatHourDotRange(g.startHour, g.endHour);
+    return `
+      <label class="inv-merge-item">
+        <input type="checkbox" data-inv-merge="${escapeHtml(g.key)}" ${checked} />
+        <span><strong>${escapeHtml(formatDateDmy(g.date))}</strong> • ${escapeHtml(jamStr)} WITA • Rp ${formatPlainThousand(g.price)}</span>
+      </label>
+    `;
+  }).join("");
+}
+
+function rebuildInvoiceRowsFromSelectedMerges() {
+  const rows = [];
+  for (const g of state.invoiceMergeCandidates) {
+    if (!state.invoiceSelectedMergeKeys.has(g.key)) continue;
+    rows.push({
+      aktivitas: "Mini Soccer",
+      produk: "Singaraja Soccerfield",
+      tanggal: formatDateDmy(g.date),
+      jam: formatHourDotRange(g.startHour, g.endHour),
+      harga: Number(g.price || 0)
+    });
+  }
+  state.invoiceRows = rows;
+  renderInvoiceRowsEditor();
+  renderInvoiceCanvas();
+}
+
+function renderInvoiceRowsEditor() {
+  if (!el.invRowsContainer) return;
+  el.invRowsContainer.innerHTML = state.invoiceRows.map((row, idx) => `
+    <div class="inv-row-card" data-inv-row="${idx}">
+      <input type="text" data-inv-field="aktivitas" value="${escapeHtml(row.aktivitas)}" placeholder="Mini Soccer" title="Aktivitas" />
+      <input type="text" data-inv-field="produk" value="${escapeHtml(row.produk)}" placeholder="Singaraja Soccerfield" title="Produk" />
+      <input type="text" data-inv-field="tanggal" value="${escapeHtml(row.tanggal)}" placeholder="DD-MM-YYYY" title="Tanggal" />
+      <input type="text" data-inv-field="jam" value="${escapeHtml(row.jam)}" placeholder="16.00-18.00" title="Jam" />
+      <input type="number" data-inv-field="harga" min="0" step="1000" value="${Number(row.harga || 0)}" placeholder="Harga" title="Harga (Rp)" />
+      <button type="button" class="inv-row-del" data-inv-del="${idx}" title="Hapus baris">✕</button>
+    </div>
+  `).join("");
+}
+
+function openInvoiceEditorWithSeed(seed) {
+  if (!isStaffLoggedIn() || !el.adminInvoiceModal) return;
+  ensureInvoiceLogoLoaded();
+
+  const todayDmy = formatDateDmy(getTodayWitaStr());
+  if (el.invNumber) el.invNumber.value = getNextInvoiceNumber();
+  if (el.invStatus) el.invStatus.value = seed.status || "LUNAS";
+  if (el.invRecipient) el.invRecipient.value = seed.name || "";
+  if (el.invPhone) el.invPhone.value = seed.phone || "";
+  if (el.invTxDate) el.invTxDate.value = seed.txDate || todayDmy;
+  if (el.invMethod) el.invMethod.value = seed.method || "TRF BCA";
+  if (el.invExtraFee) el.invExtraFee.value = String(seed.extraFee || 0);
+  if (el.invDpAmount) el.invDpAmount.value = String(seed.dpAmt || 0);
+  if (el.invServiceFee) el.invServiceFee.value = String(seed.serviceFee || 0);
+  if (el.invNote) el.invNote.value = seed.note || "Sewa Lapangan Mini Soccer";
+
+  state.invoiceMergeCandidates = seed.mergeCandidates || [];
+  state.invoiceSelectedMergeKeys = new Set(seed.selectedMergeKeys || []);
+  state.invoiceRows = (seed.rows || []).map((r) => ({ ...r }));
+
+  renderInvoiceMergeBox();
+  renderInvoiceRowsEditor();
+
+  if (el.btnInvSharePdf) {
+    let canShareFiles = false;
+    try {
+      const dummy = new File([new Uint8Array([37, 80, 68, 70])], "test.pdf", { type: "application/pdf" });
+      canShareFiles = Boolean(navigator.canShare && navigator.canShare({ files: [dummy] }));
+    } catch {}
+    el.btnInvSharePdf.classList.toggle("hidden", !canShareFiles);
+  }
+
+  el.adminInvoiceModal.classList.remove("hidden");
+  renderInvoiceCanvas();
+}
+
+function openInvoiceModalForSlot(dateStr, hourInt) {
+  const sid = makeSlotId(dateStr, hourInt);
+  const grouped = collectAllStaffSlotsForInvoice();
+  const target = grouped.find((g) => g.slotIds.includes(sid));
+  if (!target) {
+    openBlankInvoiceModal();
+    return;
+  }
+
+  const sameCustomerGroups = grouped.filter((g) =>
+    (target.phoneDigits && g.phoneDigits && target.phoneDigits === g.phoneDigits) ||
+    (target.name && g.name.toLowerCase() === target.name.toLowerCase())
+  );
+  const initialSelected = target.orderId
+    ? sameCustomerGroups.filter((g) => g.orderId === target.orderId).map((g) => g.key)
+    : [target.key];
+
+  const rows = sameCustomerGroups
+    .filter((g) => initialSelected.includes(g.key))
+    .map((g) => ({
+      aktivitas: "Mini Soccer",
+      produk: "Singaraja Soccerfield",
+      tanggal: formatDateDmy(g.date),
+      jam: formatHourDotRange(g.startHour, g.endHour),
+      harga: Number(g.price || 0)
+    }));
+
+  openInvoiceEditorWithSeed({
+    name: target.name,
+    phone: target.phone,
+    status: target.status,
+    method: target.method,
+    dpAmt: target.dpAmt,
+    note: target.note,
+    mergeCandidates: sameCustomerGroups,
+    selectedMergeKeys: initialSelected,
+    rows
+  });
+}
+
+function openInvoiceModalFromUpcomingRow(row) {
+  if (!row) return openBlankInvoiceModal();
+  const grouped = collectAllStaffSlotsForInvoice();
+  const target = grouped.find((g) => g.slotIds.includes(row.slotId));
+  if (target) {
+    openInvoiceModalForSlot(row.date, row.hour);
+    return;
+  }
+
+  const rateEst = getHourlyRegulerRate(row.hour, row.date);
+  let status = "BELUM LUNAS";
+  if (row.payCategory === "lunas") status = "LUNAS";
+  else if (row.payCategory === "dp") status = /25%/.test(row.payLabel) ? "DP 25%" : (/50%/.test(row.payLabel) ? "DP 50%" : "SUDAH DP");
+  const numMatch = String(row.nominalText || "").replace(/\./g, "").match(/\d+/);
+  const paidNum = numMatch ? parseInt(numMatch[0], 10) : 0;
+
+  openInvoiceEditorWithSeed({
+    name: row.name || "",
+    phone: row.phone || "",
+    status,
+    method: row.sourceKind === "gosport" ? "GOSPORT" : (row.sourceKind === "doku" ? row.sourceLabel : "TRF BCA"),
+    dpAmt: row.payCategory === "dp" ? paidNum : 0,
+    note: "Sewa Lapangan Mini Soccer",
+    mergeCandidates: [],
+    selectedMergeKeys: [],
+    rows: [{
+      aktivitas: "Mini Soccer",
+      produk: "Singaraja Soccerfield",
+      tanggal: formatDateDmy(row.date),
+      jam: formatHourDotRange(row.hour, row.hour + 1),
+      harga: row.payCategory === "lunas" && paidNum > 0 ? paidNum : rateEst
+    }]
+  });
+}
+
+function openBlankInvoiceModal() {
+  openInvoiceEditorWithSeed({
+    name: "",
+    phone: "",
+    status: "LUNAS",
+    method: "TRF BCA",
+    dpAmt: 0,
+    note: "Sewa Lapangan Mini Soccer",
+    mergeCandidates: [],
+    selectedMergeKeys: [],
+    rows: [{
+      aktivitas: "Mini Soccer",
+      produk: "Singaraja Soccerfield",
+      tanggal: formatDateDmy(state.selectedDate || getTodayWitaStr()),
+      jam: "19.00-20.00",
+      harga: getHourlyRegulerRate(19, state.selectedDate || getTodayWitaStr())
+    }]
+  });
+}
+
+function closeInvoiceModal() {
+  if (el.adminInvoiceModal) el.adminInvoiceModal.classList.add("hidden");
+}
+
+function getInvoiceDataFromForm() {
+  const rows = state.invoiceRows.length ? state.invoiceRows : [{
+    aktivitas: "Mini Soccer",
+    produk: "Singaraja Soccerfield",
+    tanggal: formatDateDmy(getTodayWitaStr()),
+    jam: "-",
+    harga: 0
+  }];
+  const subTotal = rows.reduce((s, r) => s + Math.max(0, Number(r.harga || 0)), 0);
+  const extraFee = Math.max(0, Number(el.invExtraFee?.value || 0));
+  const dpAmt = Math.max(0, Number(el.invDpAmount?.value || 0));
+  const serviceFee = Math.max(0, Number(el.invServiceFee?.value || 0));
+  const status = String(el.invStatus?.value || "LUNAS");
+  const totalPay = Math.max(0, subTotal + extraFee + serviceFee - (dpAmt > 0 && status !== "LUNAS" ? dpAmt : 0));
+
+  return {
+    invNumber: String(el.invNumber?.value || "INV-0213").trim().replace(/^#/, ""),
+    status,
+    recipient: String(el.invRecipient?.value || "Pelanggan").trim(),
+    phone: String(el.invPhone?.value || "").trim(),
+    txDate: String(el.invTxDate?.value || formatDateDmy(getTodayWitaStr())).trim(),
+    method: String(el.invMethod?.value || "TRF BCA").trim(),
+    venuePhone: String(el.invVenuePhone?.value || "087888444427").trim(),
+    venueEmail: String(el.invVenueEmail?.value || "Singarajasoccerfield@gmail.com").trim(),
+    venueAddr: String(el.invVenueAddr?.value || "Gg. Pulau Dewata, Pemaron, Kec. Buleleng, Kab. Buleleng, Bali").trim(),
+    rows,
+    subTotal,
+    extraFee,
+    dpAmt,
+    serviceFee,
+    totalPay,
+    note: String(el.invNote?.value || "Sewa Lapangan Mini Soccer").trim(),
+    terms: String(el.invTerms?.value || "").trim()
+  };
+}
+
+function wrapCanvasTextLines(ctx, text, maxWidth) {
+  const words = String(text || "").split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const lines = [];
+  let cur = words[0];
+  for (let i = 1; i < words.length; i++) {
+    const test = `${cur} ${words[i]}`;
+    if (ctx.measureText(test).width > maxWidth) {
+      lines.push(cur);
+      cur = words[i];
+    } else {
+      cur = test;
+    }
+  }
+  lines.push(cur);
+  return lines;
+}
+
+function renderInvoiceCanvas() {
+  const canvas = el.invPreviewCanvas;
+  if (!canvas) return;
+  const d = getInvoiceDataFromForm();
+  const W = 1240;
+  const H = 1754;
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+
+  // White A4 background
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillRect(0, 0, W, H);
+
+  const M = 84;
+  const CW = W - M * 2;
+  let y = 84;
+
+  // --- HEADER LEFT ---
+  ctx.textBaseline = "top";
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#0F172A";
+  ctx.font = '800 36px "Inter", "Segoe UI", Arial, sans-serif';
+  ctx.fillText(`Invoice #${d.invNumber}`, M, y);
+
+  ctx.font = '800 19px "Inter", "Segoe UI", Arial, sans-serif';
+  ctx.fillText("Singaraja Soccerfield", M, y + 54);
+
+  ctx.fillStyle = "#475569";
+  ctx.font = '500 16.5px "Inter", "Segoe UI", Arial, sans-serif';
+  ctx.fillText(`${d.venuePhone} • ${d.venueEmail}`, M, y + 84);
+  ctx.fillText(d.venueAddr, M, y + 112);
+
+  // --- HEADER RIGHT: RED LOGO BOX ---
+  const logoSize = 152;
+  const lx = W - M - logoSize;
+  const ly = y - 8;
+  ctx.fillStyle = "#DC2626";
+  ctx.fillRect(lx, ly, logoSize, logoSize);
+  if (state.invoiceLogoImg && state.invoiceLogoImg.complete && state.invoiceLogoImg.naturalWidth > 0) {
+    ctx.drawImage(state.invoiceLogoImg, lx + 12, ly + 10, logoSize - 24, logoSize - 20);
+  } else {
+    ctx.fillStyle = "#FFFFFF";
+    ctx.textAlign = "center";
+    ctx.font = '900 38px "Inter", Arial, sans-serif';
+    ctx.fillText("SS", lx + logoSize / 2, ly + 36);
+    ctx.font = '800 15px "Inter", Arial, sans-serif';
+    ctx.fillText("SINGARAJA", lx + logoSize / 2, ly + 96);
+    ctx.fillText("SOCCER FIELD", lx + logoSize / 2, ly + 116);
+    ctx.textAlign = "left";
+  }
+
+  y += 174;
+
+  // Thick horizontal divider
+  ctx.strokeStyle = "#1E293B";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(M, y);
+  ctx.lineTo(W - M, y);
+  ctx.stroke();
+
+  y += 32;
+
+  // --- RECIPIENT INFO BOX ---
+  const boxH = 166;
+  ctx.fillStyle = "#F8FAFC";
+  ctx.strokeStyle = "#CBD5E1";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(M, y, CW, boxH, 12);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#64748B";
+  ctx.font = '700 15px "Inter", "Segoe UI", Arial, sans-serif';
+  ctx.fillText("INVOICE UNTUK:", M + 26, y + 22);
+
+  ctx.fillStyle = "#0F172A";
+  ctx.font = '800 26px "Inter", "Segoe UI", Arial, sans-serif';
+  ctx.fillText(`Yth. ${d.recipient}`, M + 26, y + 50);
+
+  ctx.fillStyle = "#475569";
+  ctx.font = '500 17px "Inter", "Segoe UI", Arial, sans-serif';
+  ctx.fillText(`Tanggal Transaksi : `, M + 26, y + 96);
+  const lblW = ctx.measureText("Tanggal Transaksi : ").width;
+  ctx.fillStyle = "#0F172A";
+  ctx.font = '700 17px "Inter", "Segoe UI", Arial, sans-serif';
+  ctx.fillText(d.txDate, M + 26 + lblW, y + 96);
+
+  ctx.fillStyle = "#475569";
+  ctx.font = '500 17px "Inter", "Segoe UI", Arial, sans-serif';
+  ctx.fillText("Pembayaran untuk : ", M + 26, y + 126);
+  const payForW = ctx.measureText("Pembayaran untuk : ").width;
+  ctx.fillStyle = "#0F172A";
+  ctx.font = '700 17px "Inter", "Segoe UI", Arial, sans-serif';
+  ctx.fillText("Singaraja Soccerfield", M + 26 + payForW, y + 126);
+
+  // Status right-aligned
+  const stColor = d.status === "LUNAS" ? "#059669" : (/DP/i.test(d.status) ? "#D97706" : "#DC2626");
+  ctx.textAlign = "right";
+  ctx.font = '700 17px "Inter", "Segoe UI", Arial, sans-serif';
+  const stValW = ctx.measureText(d.status).width;
+  ctx.fillStyle = stColor;
+  ctx.fillText(d.status, W - M - 26, y + 96);
+  ctx.fillStyle = "#475569";
+  ctx.font = '500 17px "Inter", "Segoe UI", Arial, sans-serif';
+  ctx.fillText("Status Pembayaran: ", W - M - 26 - stValW - 4, y + 96);
+  ctx.textAlign = "left";
+
+  y += boxH + 34;
+
+  // --- TABLE HEADER ---
+  const colX = {
+    no: M + 10,
+    akt: M + 74,
+    prod: M + 262,
+    tgl: M + 536,
+    jam: M + 738,
+    hrg: W - M - 10
+  };
+  ctx.strokeStyle = "#334155";
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(M, y); ctx.lineTo(W - M, y); ctx.stroke();
+
+  ctx.fillStyle = "#0F172A";
+  ctx.font = '800 17.5px "Inter", "Segoe UI", Arial, sans-serif';
+  const thY = y + 14;
+  ctx.fillText("No", colX.no, thY);
+  ctx.fillText("Aktivitas", colX.akt, thY);
+  ctx.fillText("Produk", colX.prod, thY);
+  ctx.fillText("Tanggal", colX.tgl, thY);
+  ctx.fillText("Jam", colX.jam, thY);
+  ctx.textAlign = "right";
+  ctx.fillText("Harga", colX.hrg, thY);
+  ctx.textAlign = "left";
+
+  y += 48;
+  ctx.strokeStyle = "#334155";
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(M, y); ctx.lineTo(W - M, y); ctx.stroke();
+
+  // --- TABLE ROWS ---
+  const maxRows = Math.min(d.rows.length, 12);
+  for (let i = 0; i < maxRows; i++) {
+    const r = d.rows[i];
+    const ry = y + 16;
+    ctx.fillStyle = "#0F172A";
+    ctx.font = '500 17px "Inter", "Segoe UI", Arial, sans-serif';
+    ctx.fillText(String(i + 1), colX.no + 4, ry);
+    ctx.font = '700 17px "Inter", "Segoe UI", Arial, sans-serif';
+    ctx.fillText(String(r.aktivitas || "Mini Soccer").slice(0, 18), colX.akt, ry);
+    ctx.font = '500 17px "Inter", "Segoe UI", Arial, sans-serif';
+    ctx.fillText(String(r.produk || "Singaraja Soccerfield").slice(0, 26), colX.prod, ry);
+    ctx.fillText(String(r.tanggal || "-"), colX.tgl, ry);
+    ctx.fillText(String(r.jam || "-"), colX.jam, ry);
+    ctx.textAlign = "right";
+    ctx.font = '700 17px "Consolas", "Courier New", monospace';
+    ctx.fillText(formatPlainThousand(r.harga), colX.hrg, ry);
+    ctx.textAlign = "left";
+
+    y += 50;
+    ctx.strokeStyle = "#E2E8F0";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(M, y); ctx.lineTo(W - M, y); ctx.stroke();
+  }
+
+  y += 30;
+
+  // --- NOTES & TERMS ---
+  ctx.fillStyle = "#0F172A";
+  ctx.font = '800 16px "Inter", "Segoe UI", Arial, sans-serif';
+  ctx.fillText("Keterangan Tambahan:", M, y);
+  y += 26;
+  ctx.fillStyle = "#334155";
+  ctx.font = '500 16px "Inter", "Segoe UI", Arial, sans-serif';
+  const noteLines = wrapCanvasTextLines(ctx, d.note || "-", CW);
+  for (const nl of noteLines) {
+    ctx.fillText(nl, M, y);
+    y += 24;
+  }
+
+  y += 8;
+  ctx.fillStyle = "#0F172A";
+  ctx.font = '800 16px "Inter", "Segoe UI", Arial, sans-serif';
+  ctx.fillText("**Syarat & Ketentuan:", M, y);
+  y += 26;
+  ctx.fillStyle = "#334155";
+  ctx.font = '500 15.5px "Inter", "Segoe UI", Arial, sans-serif';
+  const termLines = wrapCanvasTextLines(ctx, d.terms || "-", CW);
+  for (const tl of termLines) {
+    ctx.fillText(tl, M, y);
+    y += 23;
+  }
+
+  y += 24;
+
+  // --- RIGHT TOTALS BLOCK ---
+  const totXLeft = W / 2 + 10;
+  const totXRight = W - M - 4;
+  ctx.strokeStyle = "#CBD5E1";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(totXLeft, y); ctx.lineTo(W - M, y); ctx.stroke();
+  y += 18;
+
+  const drawSummaryRow = (label, valStr, isBold = false, valColor = "#0F172A") => {
+    ctx.fillStyle = isBold ? "#0F172A" : "#475569";
+    ctx.font = `${isBold ? 700 : 500} 18px "Inter", "Segoe UI", Arial, sans-serif`;
+    ctx.textAlign = "left";
+    ctx.fillText(label, totXLeft, y);
+    ctx.fillStyle = valColor;
+    ctx.font = `${isBold ? 800 : 600} 18px "Consolas", "Courier New", monospace`;
+    ctx.textAlign = "right";
+    ctx.fillText(valStr, totXRight, y);
+    ctx.textAlign = "left";
+    y += 40;
+  };
+
+  drawSummaryRow("Sub Total", `Rp ${formatPlainThousand(d.subTotal)}`, true);
+  drawSummaryRow("Jasa Tambahan", d.extraFee > 0 ? `Rp ${formatPlainThousand(d.extraFee)}` : "0");
+  drawSummaryRow("DP", d.dpAmt > 0 ? `Rp ${formatPlainThousand(d.dpAmt)}` : "0");
+  drawSummaryRow("Biaya Layanan", d.serviceFee > 0 ? `Rp ${formatPlainThousand(d.serviceFee)}` : "0");
+
+  ctx.fillStyle = "#475569";
+  ctx.font = '500 18px "Inter", "Segoe UI", Arial, sans-serif';
+  ctx.fillText("Metode Pembayaran", totXLeft, y);
+  ctx.fillStyle = "#0F172A";
+  ctx.font = '800 18px "Inter", "Segoe UI", Arial, sans-serif';
+  ctx.textAlign = "right";
+  ctx.fillText(d.method || "-", totXRight, y);
+  ctx.textAlign = "left";
+  y += 38;
+
+  ctx.strokeStyle = "#334155";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(totXLeft, y); ctx.lineTo(W - M, y); ctx.stroke();
+  y += 20;
+
+  const finalLabel = d.dpAmt > 0 && d.status !== "LUNAS" ? "Sisa Pembayaran" : "Total Pembayaran";
+  ctx.fillStyle = "#0F172A";
+  ctx.font = '800 22px "Inter", "Segoe UI", Arial, sans-serif';
+  ctx.fillText(finalLabel, totXLeft, y);
+  ctx.fillStyle = "#059669";
+  ctx.font = '800 22px "Consolas", "Courier New", monospace';
+  ctx.textAlign = "right";
+  ctx.fillText(`Rp ${formatPlainThousand(d.totalPay)}`, totXRight, y);
+  ctx.textAlign = "left";
+
+  // --- DOTTED FOOTER ---
+  const footY = Math.max(y + 84, H - 420);
+  ctx.save();
+  ctx.setLineDash([5, 5]);
+  ctx.strokeStyle = "#CBD5E1";
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(M, footY); ctx.lineTo(W - M, footY); ctx.stroke();
+  ctx.restore();
+
+  ctx.fillStyle = "#64748B";
+  ctx.font = 'italic 16px "Inter", "Segoe UI", Arial, sans-serif';
+  ctx.textAlign = "center";
+  ctx.fillText(
+    "Catatan: Ini adalah tanda terima yang dihasilkan sistem dan tidak memerlukan tanda tangan fisik.",
+    W / 2,
+    footY + 26
+  );
+  ctx.textAlign = "left";
+}
+
+function buildPdfBlobFromJpegBytes(jpgBytes, imgW, imgH) {
+  const enc = new TextEncoder();
+  const chunks = [];
+  let offset = 0;
+  const pushStr = (s) => {
+    const b = enc.encode(s);
+    chunks.push(b);
+    offset += b.length;
+  };
+  const pushBin = (u8) => {
+    chunks.push(u8);
+    offset += u8.length;
+  };
+
+  const offsets = [0];
+  pushStr("%PDF-1.4\n");
+  pushBin(new Uint8Array([0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]));
+
+  const startObj = (id) => {
+    offsets[id] = offset;
+    pushStr(`${id} 0 obj\n`);
+  };
+
+  startObj(1);
+  pushStr("<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+
+  startObj(2);
+  pushStr("<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+
+  startObj(3);
+  pushStr("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n");
+
+  startObj(4);
+  pushStr(`<< /Type /XObject /Subtype /Image /Width ${imgW} /Height ${imgH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpgBytes.length} >>\nstream\n`);
+  pushBin(jpgBytes);
+  pushStr("\nendstream\nendobj\n");
+
+  const streamContent = "q\n595.28 0 0 841.89 0 0 cm\n/Im1 Do\nQ\n";
+  startObj(5);
+  pushStr(`<< /Length ${streamContent.length} >>\nstream\n${streamContent}endstream\nendobj\n`);
+
+  const xrefOffset = offset;
+  pushStr("xref\n0 6\n0000000000 65535 f \n");
+  for (let i = 1; i <= 5; i++) {
+    pushStr(`${String(offsets[i]).padStart(10, "0")} 00000 n \n`);
+  }
+  pushStr(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`);
+
+  return new Blob(chunks, { type: "application/pdf" });
+}
+
+async function generateInvoicePdfBlobAndFilename() {
+  renderInvoiceCanvas();
+  const canvas = el.invPreviewCanvas;
+  const jpgBlob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.93));
+  const jpgBytes = new Uint8Array(await jpgBlob.arrayBuffer());
+  const pdfBlob = buildPdfBlobFromJpegBytes(jpgBytes, canvas.width, canvas.height);
+  const d = getInvoiceDataFromForm();
+  commitInvoiceNumberUsed(d.invNumber);
+  const safeName = String(d.recipient || "Pelanggan").replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 30);
+  const fileName = `Invoice_${d.invNumber}_${safeName}.pdf`;
+  return { pdfBlob, fileName, data: d };
+}
+
+function triggerBlobDownload(blob, fileName) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+async function handleDownloadInvoicePdf() {
+  try {
+    const { pdfBlob, fileName } = await generateInvoicePdfBlobAndFilename();
+    triggerBlobDownload(pdfBlob, fileName);
+    showToast(`📄 PDF ${fileName} berhasil diunduh!`);
+  } catch (err) {
+    showToast("Gagal membuat PDF: " + (err.message || err));
+  }
+}
+
+async function handleDownloadInvoicePng() {
+  try {
+    renderInvoiceCanvas();
+    const blob = await new Promise((resolve) => el.invPreviewCanvas.toBlob(resolve, "image/png"));
+    const d = getInvoiceDataFromForm();
+    commitInvoiceNumberUsed(d.invNumber);
+    const safeName = String(d.recipient || "Pelanggan").replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 30);
+    const fileName = `Invoice_${d.invNumber}_${safeName}.png`;
+    triggerBlobDownload(blob, fileName);
+    showToast(`🖼️ Gambar ${fileName} berhasil diunduh!`);
+  } catch (err) {
+    showToast("Gagal mengunduh gambar: " + (err.message || err));
+  }
+}
+
+async function handleShareInvoicePdf() {
+  try {
+    const { pdfBlob, fileName, data } = await generateInvoicePdfBlobAndFilename();
+    const file = new File([pdfBlob], fileName, { type: "application/pdf" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({
+        title: `Invoice #${data.invNumber} - Singaraja Soccerfield`,
+        text: `Invoice #${data.invNumber} untuk Yth. ${data.recipient} (${data.status})`,
+        files: [file]
+      });
+      return;
+    }
+    triggerBlobDownload(pdfBlob, fileName);
+    showToast("Browser tidak mendukung share file langsung — PDF diunduh.");
+  } catch (err) {
+    if (err && err.name === "AbortError") return;
+    showToast("Gagal membagikan PDF: " + (err.message || err));
+  }
+}
+
+async function handleSendInvoiceWa() {
+  try {
+    const { pdfBlob, fileName, data } = await generateInvoicePdfBlobAndFilename();
+    // 1) Unduh PDF otomatis agar Admin langsung bisa melampirkan file PDF-nya di chat WA!
+    triggerBlobDownload(pdfBlob, fileName);
+
+    const rowLines = data.rows.map((r, i) =>
+      `${i + 1}. ${r.tanggal} • ${r.jam} WITA — Rp ${formatPlainThousand(r.harga)}`
+    ).join("\n");
+
+    const finalLabel = data.dpAmt > 0 && data.status !== "LUNAS" ? "Sisa Pembayaran" : "Total Pembayaran";
+    const waMsg =
+      `Halo Yth. *${data.recipient}* ⚽\n` +
+      `Berikut *Invoice #${data.invNumber}* dari *Singaraja Soccerfield*:\n\n` +
+      `📅 Tanggal Transaksi: ${data.txDate}\n` +
+      `💳 Status: *${data.status}* (${data.method})\n\n` +
+      `*Rincian Jadwal:*\n${rowLines}\n\n` +
+      `• Sub Total: Rp ${formatPlainThousand(data.subTotal)}\n` +
+      (data.dpAmt > 0 ? `• DP Dibayar: Rp ${formatPlainThousand(data.dpAmt)}\n` : "") +
+      `• *${finalLabel}: Rp ${formatPlainThousand(data.totalPay)}*\n\n` +
+      `_(File PDF resmi telah disiapkan untuk dilampirkan)_\n` +
+      `Harap hadir 15 menit sebelum kick-off. Terima kasih! 🙏`;
+
+    const targetUrl = data.phone
+      ? buildWaUrl(data.phone, waMsg)
+      : `https://wa.me/?text=${encodeURIComponent(waMsg)}`;
+    window.open(targetUrl, "_blank", "noopener");
+    showToast("📄 PDF terunduh & chat WhatsApp dibuka — tinggal lampirkan/kirim!");
+  } catch (err) {
+    showToast("Gagal menyiapkan WhatsApp Invoice: " + (err.message || err));
+  }
 }
 
 // ============================================================================
@@ -6079,6 +6939,9 @@ function bindUIEvents() {
     } else if (action === "admin-edit") {
       if (!state.adminUser) return;
       openClosureModal("edit", state.selectedDate, hour);
+    } else if (action === "admin-invoice") {
+      if (!isStaffLoggedIn()) return;
+      openInvoiceModalForSlot(state.selectedDate, hour);
     }
   });
 
@@ -6269,6 +7132,12 @@ function bindUIEvents() {
         }
         return;
       }
+      const invBtn = ev.target.closest("[data-up-invoice]");
+      if (invBtn) {
+        const row = (state.adminUpShownRows || [])[Number(invBtn.dataset.upInvoice)];
+        openInvoiceModalFromUpcomingRow(row);
+        return;
+      }
       const editBtn = ev.target.closest("[data-up-edit]");
       if (editBtn) {
         const [dStr, hStr] = String(editBtn.dataset.upEdit || "").split("|");
@@ -6285,6 +7154,75 @@ function bindUIEvents() {
   if (el.btnAdminClubs) el.btnAdminClubs.addEventListener("click", openAdminClubsModal);
   if (el.btnAdminLoyalty) el.btnAdminLoyalty.addEventListener("click", openAdminLoyaltyModal);
   if (el.btnAdminPhotos) el.btnAdminPhotos.addEventListener("click", openAdminPhotosModal);
+
+  // Generator & Pengirim Invoice PDF + WA
+  if (el.btnOpenBlankInvoice) {
+    el.btnOpenBlankInvoice.addEventListener("click", () => openBlankInvoiceModal());
+  }
+  if (el.btnCloseInvoiceModal) el.btnCloseInvoiceModal.addEventListener("click", closeInvoiceModal);
+  if (el.adminInvoiceModal) {
+    el.adminInvoiceModal.addEventListener("click", (ev) => {
+      if (ev.target === el.adminInvoiceModal) closeInvoiceModal();
+    });
+  }
+  [
+    el.invNumber, el.invStatus, el.invRecipient, el.invPhone, el.invTxDate, el.invMethod,
+    el.invExtraFee, el.invDpAmount, el.invServiceFee, el.invNote, el.invTerms,
+    el.invVenuePhone, el.invVenueEmail, el.invVenueAddr
+  ].forEach((inp) => {
+    if (inp) inp.addEventListener("input", renderInvoiceCanvas);
+    if (inp && inp.tagName === "SELECT") inp.addEventListener("change", renderInvoiceCanvas);
+  });
+  if (el.invMergeList) {
+    el.invMergeList.addEventListener("change", (ev) => {
+      const cb = ev.target.closest("[data-inv-merge]");
+      if (!cb) return;
+      const key = cb.dataset.invMerge;
+      if (cb.checked) state.invoiceSelectedMergeKeys.add(key);
+      else state.invoiceSelectedMergeKeys.delete(key);
+      rebuildInvoiceRowsFromSelectedMerges();
+    });
+  }
+  if (el.btnInvAddRow) {
+    el.btnInvAddRow.addEventListener("click", () => {
+      state.invoiceRows.push({
+        aktivitas: "Mini Soccer",
+        produk: "Singaraja Soccerfield",
+        tanggal: formatDateDmy(state.selectedDate || getTodayWitaStr()),
+        jam: "19.00-20.00",
+        harga: getHourlyRegulerRate(19, state.selectedDate || getTodayWitaStr())
+      });
+      renderInvoiceRowsEditor();
+      renderInvoiceCanvas();
+    });
+  }
+  if (el.invRowsContainer) {
+    el.invRowsContainer.addEventListener("input", (ev) => {
+      const card = ev.target.closest("[data-inv-row]");
+      if (!card) return;
+      const idx = Number(card.dataset.invRow);
+      const field = ev.target.dataset.invField;
+      if (!state.invoiceRows[idx] || !field) return;
+      state.invoiceRows[idx][field] = field === "harga" ? Number(ev.target.value || 0) : ev.target.value;
+      renderInvoiceCanvas();
+    });
+    el.invRowsContainer.addEventListener("click", (ev) => {
+      const delBtn = ev.target.closest("[data-inv-del]");
+      if (!delBtn) return;
+      const idx = Number(delBtn.dataset.invDel);
+      if (state.invoiceRows.length <= 1) {
+        showToast("Minimal harus ada 1 baris item invoice.");
+        return;
+      }
+      state.invoiceRows.splice(idx, 1);
+      renderInvoiceRowsEditor();
+      renderInvoiceCanvas();
+    });
+  }
+  if (el.btnInvDownloadPdf) el.btnInvDownloadPdf.addEventListener("click", handleDownloadInvoicePdf);
+  if (el.btnInvDownloadPng) el.btnInvDownloadPng.addEventListener("click", handleDownloadInvoicePng);
+  if (el.btnInvSharePdf) el.btnInvSharePdf.addEventListener("click", handleShareInvoicePdf);
+  if (el.btnInvSendWa) el.btnInvSendWa.addEventListener("click", handleSendInvoiceWa);
 
   // Halaman Privat Foto (?foto=TOKEN), Galeri Drive & Studio LUT Editor events
   if (el.btnExitPrivatePhoto) el.btnExitPrivatePhoto.addEventListener("click", closePrivatePhotoPage);

@@ -152,7 +152,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261216a" />
+  <link rel="stylesheet" href="./styles.css?v=20261223a" />
 </head>
 <body class="header-over-hero">
   <!-- ========================================================================
@@ -1180,7 +1180,10 @@
           <h3 id="adminUpcomingModalTitle">📋 Daftar Booking Upcoming &amp; Riwayat</h3>
           <div id="adminUpcomingSubtitle" class="muted" style="font-size:0.78rem;margin-top:2px;">Gabungan GoSport Live, DOKU Online, &amp; Tutup Manual</div>
         </div>
-        <button class="btn-icon" id="btnCloseAdminUpcomingModal" type="button" aria-label="Tutup">✕</button>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button class="btn btn-sm btn-outline" id="btnOpenBlankInvoice" type="button" style="white-space:nowrap;">🧾 Buat Invoice</button>
+          <button class="btn-icon" id="btnCloseAdminUpcomingModal" type="button" aria-label="Tutup">✕</button>
+        </div>
       </div>
       <div class="modal-body" style="gap:12px;">
         <div class="member-tabs" role="tablist">
@@ -1225,6 +1228,144 @@
             </thead>
             <tbody id="adminUpcomingTableBody"></tbody>
           </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Generator & Pengirim Invoice PDF + WA (KHUSUS ADMIN & KASIR) -->
+  <div id="adminInvoiceModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="adminInvoiceModalTitle">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <div>
+          <h3 id="adminInvoiceModalTitle">🧾 Buat &amp; Kirim Invoice Pelanggan</h3>
+          <div class="muted" style="font-size:0.78rem;margin-top:2px;">Otomatis dari jam booking • Unduh PDF resmi &amp; kirim via WhatsApp</div>
+        </div>
+        <button class="btn-icon" id="btnCloseInvoiceModal" type="button" aria-label="Tutup">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="inv-grid">
+          <!-- Kolom Kiri: Editor Data Invoice -->
+          <div class="inv-editor-col">
+            <div class="inv-2col">
+              <div class="form-row">
+                <label for="invNumber" class="field-label">No. Invoice *</label>
+                <input id="invNumber" type="text" placeholder="INV-0213" />
+              </div>
+              <div class="form-row">
+                <label for="invStatus" class="field-label">Status Pembayaran *</label>
+                <select id="invStatus">
+                  <option value="LUNAS">LUNAS</option>
+                  <option value="DP 25%">DP 25%</option>
+                  <option value="DP 50%">DP 50%</option>
+                  <option value="SUDAH DP">SUDAH DP</option>
+                  <option value="BELUM LUNAS">BELUM LUNAS</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="inv-2col">
+              <div class="form-row">
+                <label for="invRecipient" class="field-label">Invoice Untuk (Yth.) *</label>
+                <input id="invRecipient" type="text" placeholder="Nama / Tim / Academy" />
+              </div>
+              <div class="form-row">
+                <label for="invPhone" class="field-label">No. WhatsApp Pelanggan</label>
+                <input id="invPhone" type="tel" placeholder="081234567890" />
+              </div>
+            </div>
+
+            <div class="inv-2col">
+              <div class="form-row">
+                <label for="invTxDate" class="field-label">Tanggal Transaksi</label>
+                <input id="invTxDate" type="text" placeholder="DD-MM-YYYY" />
+              </div>
+              <div class="form-row">
+                <label for="invMethod" class="field-label">Metode Pembayaran</label>
+                <input id="invMethod" type="text" list="invMethodPresets" placeholder="TRF BCA / QRIS DOKU / TUNAI" />
+                <datalist id="invMethodPresets">
+                  <option value="TRF BCA"></option>
+                  <option value="QRIS DOKU"></option>
+                  <option value="VA BRI"></option>
+                  <option value="VA BNI"></option>
+                  <option value="GOSPORT"></option>
+                  <option value="TUNAI / CASH"></option>
+                </datalist>
+              </div>
+            </div>
+
+            <!-- Gabungkan jadwal lain milik penyewa yang sama -->
+            <div id="invMergeBox" class="inv-merge-box hidden">
+              <div class="inv-merge-head">📅 Gabungkan Jadwal Lain Milik Penyewa Ini (Multi-Hari / Jam)</div>
+              <div id="invMergeList" class="inv-merge-list"></div>
+            </div>
+
+            <!-- Rincian Baris Tabel Invoice -->
+            <div class="inv-rows-header">
+              <span class="field-label" style="margin:0;">Rincian Jadwal / Item Invoice</span>
+              <button type="button" id="btnInvAddRow" class="btn btn-sm btn-outline">+ Tambah Baris</button>
+            </div>
+            <div id="invRowsContainer" class="inv-rows-container"></div>
+
+            <div class="inv-3col">
+              <div class="form-row">
+                <label for="invExtraFee" class="field-label">Jasa Tambahan (Rp)</label>
+                <input id="invExtraFee" type="number" min="0" step="1000" value="0" />
+              </div>
+              <div class="form-row">
+                <label for="invDpAmount" class="field-label">DP (Rp)</label>
+                <input id="invDpAmount" type="number" min="0" step="1000" value="0" />
+              </div>
+              <div class="form-row">
+                <label for="invServiceFee" class="field-label">Biaya Layanan (Rp)</label>
+                <input id="invServiceFee" type="number" min="0" step="500" value="0" />
+              </div>
+            </div>
+
+            <div class="form-row">
+              <label for="invNote" class="field-label">Keterangan Tambahan</label>
+              <input id="invNote" type="text" value="Sewa Lapangan Mini Soccer" />
+            </div>
+
+            <div class="form-row">
+              <label for="invTerms" class="field-label">Syarat &amp; Ketentuan</label>
+              <textarea id="invTerms" rows="2">Pembatalan maksimal H-3. Harap hadir 15 menit sebelum waktu kick-off. Wajib memakai sepatu sepak bola / mini soccer yang sesuai.</textarea>
+            </div>
+
+            <details class="inv-venue-details">
+              <summary>⚙️ Kontak Kop Singaraja Soccerfield (Opsional)</summary>
+              <div class="inv-2col" style="margin-top:8px;">
+                <div class="form-row">
+                  <label for="invVenuePhone" class="field-label">Telp / WA Arena</label>
+                  <input id="invVenuePhone" type="text" value="087888444427" />
+                </div>
+                <div class="form-row">
+                  <label for="invVenueEmail" class="field-label">Email Arena</label>
+                  <input id="invVenueEmail" type="text" value="Singarajasoccerfield@gmail.com" />
+                </div>
+              </div>
+              <div class="form-row" style="margin-top:8px;">
+                <label for="invVenueAddr" class="field-label">Alamat Arena</label>
+                <input id="invVenueAddr" type="text" value="Gg. Pulau Dewata, Pemaron, Kec. Buleleng, Kab. Buleleng, Bali" />
+              </div>
+            </details>
+          </div>
+
+          <!-- Kolom Kanan: Live Preview A4 + Tombol Unduh PDF & Kirim WA -->
+          <div class="inv-preview-col">
+            <div class="inv-preview-frame">
+              <canvas id="invPreviewCanvas" class="inv-canvas" width="1240" height="1754"></canvas>
+            </div>
+            <div class="inv-actions-bar">
+              <button type="button" id="btnInvDownloadPdf" class="btn btn-primary">📄 Unduh PDF</button>
+              <button type="button" id="btnInvDownloadPng" class="btn btn-outline">🖼️ Gambar</button>
+              <button type="button" id="btnInvSharePdf" class="btn btn-outline hidden">📤 Bagikan File</button>
+              <button type="button" id="btnInvSendWa" class="btn btn-wa">💬 Kirim WA + PDF</button>
+            </div>
+            <p class="muted" style="font-size:0.72rem;text-align:center;margin:4px 0 0;">
+              Klik <strong>💬 Kirim WA + PDF</strong> untuk otomatis mengunduh file PDF &amp; langsung membuka chat WhatsApp ke nomor pemain.
+            </p>
+          </div>
         </div>
       </div>
     </div>
@@ -1983,6 +2124,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=20261222a"></script>
+  <script type="module" src="./app.js?v=20261223a"></script>
 </body>
 </html>
